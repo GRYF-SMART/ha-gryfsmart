@@ -17,31 +17,58 @@ def vector(values, count, low, high):
     return [integer(v, low, high) for v in values]
 
 
+def shutter_action(module, action, value):
+    if module is not None and module.old_shutter:
+        return value == 0 and (
+            action in (0, 1, 2, 3, 4, 9) or (action in (5, 6) and int(module.firmware) >= 2)
+        )
+    return (
+        (action in (0, 1, 2, 3, 4, 5, 6, 9) and value == 0)
+        or (action == 7 and 0 <= value <= 100)
+        or (action in (8, 10) and 1 <= value <= 255)
+    )
+
+
 def validate(module, number, rule, modules):
     integer(number, 1, 16)
-    if module.old:
+    if module.old or module.mini:
         raise ProtocolError("OLD nie udostępnia odczytu reguł; użyj GRYFEXPERT")
-    if not isinstance(rule, dict) or set(rule) != {
-        "enabled",
-        "events",
-        "actions",
-        "positions",
-        "slots",
-        "pwm",
-        "temperature",
-    }:
+    if (
+        not isinstance(rule, dict)
+        or not {
+            "enabled",
+            "events",
+            "actions",
+            "positions",
+            "slots",
+            "pwm",
+            "temperature",
+        }.issubset(rule)
+        or set(rule)
+        - {
+            "enabled",
+            "events",
+            "actions",
+            "positions",
+            "slots",
+            "pwm",
+            "temperature",
+            "flags",
+            "schedule",
+        }
+    ):
         raise ProtocolError("Nieprawidłowa struktura reguły")
     r = copy.deepcopy(rule)
     integer(r["enabled"], 0, 1)
     vector(r["events"], module.inputs, 0, 15)
     count = module.shutters or module.outputs
-    vector(r["actions"], count, 0, 7 if module.shutters else 3)
-    vector(r["positions"], count, 0, 100)
+    vector(r["actions"], count, 0, 10 if module.shutters else 3)
+    vector(r["positions"], count, 0, 255)
     if any(
-        p and (not module.shutters or a != 7)
-        for a, p in zip(r["actions"], r["positions"], strict=True)
+        not shutter_action(module, a, value) if module.shutters else value != 0
+        for a, value in zip(r["actions"], r["positions"], strict=True)
     ):
-        raise ProtocolError("Pozycja jest dostępna tylko dla akcji Ustaw pozycję")
+        raise ProtocolError("Nieprawidłowa akcja lub parametr rolety dla tego modelu")
     if module.pwm:
         vector(r["pwm"], 3, 0, 100)
         a, percent, ramp = r["pwm"]
@@ -61,14 +88,14 @@ def validate(module, number, rule, modules):
             raise ProtocolError("Okres wyzwalania musi wynosić co najmniej 0,1 s")
     elif r["temperature"] is not None:
         raise ProtocolError("Moduł nie ma wyzwalacza temperatury")
-    if not isinstance(r["slots"], list) or len(r["slots"]) != 4:
-        raise ProtocolError("Wymagane cztery sloty")
+    if not isinstance(r["slots"], list) or len(r["slots"]) != module.remote_slots:
+        raise ProtocolError(f"Wymagane {module.remote_slots} sloty")
     targets = set()
     for slot in r["slots"]:
         if not isinstance(slot, dict) or set(slot) != {"target", "type", "data"}:
             raise ProtocolError("Nieprawidłowy slot")
         target, kind, data = slot["target"], slot["type"], slot["data"]
-        integer(kind, 0, 6)
+        integer(kind, 0, 5 if module.old_shutter else 6)
         vector(data, [0, 8, 6, 8, 3, 4, 8][kind], 0, 255)
         if not kind:
             if target != 0:
@@ -80,8 +107,8 @@ def validate(module, number, rule, modules):
         peer = modules.get(target)
         if kind == 1:
             if any(
-                a > 7 or p > 100 or (a != 7 and p)
-                for a, p in zip(data[::2], data[1::2], strict=True)
+                not shutter_action(peer, a, value)
+                for a, value in zip(data[::2], data[1::2], strict=True)
             ) or (peer and not peer.shutters):
                 raise ProtocolError("Nieprawidłowe sterowanie roletą")
         elif kind in (2, 3):
@@ -97,19 +124,44 @@ def validate(module, number, rule, modules):
             ):
                 raise ProtocolError("Nieprawidłowe sterowanie PWM")
         elif kind == 6:
+
             def supported(m, mode=data[1]):
-                return m and ((m.model == "R0806T" and int(m.firmware) >= 35) if mode == 3 else (m.model in ("R0808", "R0806T") and int(m.firmware) >= 33))
+                return m and m.timed(mode)
+
             if not supported(module) or not supported(peer):
-                raise ProtocolError("Włącz po czasie wymaga R0806T FW35 w module reguły i celu" if data[1] == 3 else "Nowe timery wymagają R0808/R0806T FW33 w module reguły i celu")
-            if not 1 <= data[0] <= peer.outputs or data[1] not in (1, 2, 3) or data[6] > 1 or data[7] or (data[1] != 2 and (data[4] or data[5])) or (data[1] == 2 and not (data[4] or data[5])):
+                raise ProtocolError(
+                    "Włącz po czasie wymaga R0806T FW35 w module reguły i celu"
+                    if data[1] == 3
+                    else "Nowe timery wymagają R0808/R0806T FW33 w module reguły i celu"
+                )
+            if (
+                not 1 <= data[0] <= peer.outputs
+                or data[1] not in (1, 2, 3)
+                or data[6] > 1
+                or data[7]
+                or (data[1] != 2 and (data[4] or data[5]))
+                or (data[1] == 2 and not (data[4] or data[5]))
+            ):
                 raise ProtocolError("Nieprawidłowy timer z opóźnieniem")
             if target != module.id and any(
-                m.id not in (target, module.id) and not supported(m)
-                and (not module.position or not peer.position or not m.position
-                     or min(module.position, peer.position) < m.position < max(module.position, peer.position))
+                m.id not in (target, module.id)
+                and not m.transparent
+                and not supported(m)
+                and (
+                    not module.position
+                    or not peer.position
+                    or not m.position
+                    or min(module.position, peer.position)
+                    < m.position
+                    < max(module.position, peer.position)
+                )
                 for m in modules.values()
             ):
-                raise ProtocolError("Włącz po czasie wymaga R0806T FW35 na całej drodze do celu; użyj timera lokalnego" if data[1] == 3 else "Zdalny timer wymaga R0808/R0806T FW33 na całej drodze do celu; użyj timera lokalnego w module docelowym")
+                raise ProtocolError(
+                    "Włącz po czasie wymaga R0806T FW35 na całej drodze do celu; użyj timera lokalnego"
+                    if data[1] == 3
+                    else "Zdalny timer wymaga R0808/R0806T FW33 na całej drodze do celu; użyj timera lokalnego w module docelowym"
+                )
         elif (
             data[0] < 1
             or data[0] > (peer.outputs if peer else 8)
@@ -121,6 +173,28 @@ def validate(module, number, rule, modules):
         if key in targets:
             raise ProtocolError("Powtórzony cel slotu; połącz akcje w jednym slocie")
         targets.add(key)
+    if "flags" in r:
+        if not module.flags:
+            raise ProtocolError("Ten firmware nie obsługuje warunków flag")
+        vector(r["flags"], 15, 0, 8)
+        mode, conditions = r["flags"][0], r["flags"][1:7]
+        used = [conditions[i] for i in range(0, 6, 2) if conditions[i]]
+        if (
+            mode > 2
+            or ((mode == 0) != (len(used) == 0))
+            or len(set(used)) != len(used)
+            or any(
+                conditions[i] > 1 or (not conditions[i - 1] and conditions[i]) for i in (1, 3, 5)
+            )
+            or any(x > 3 for x in r["flags"][7:])
+        ):
+            raise ProtocolError("Nieprawidłowe warunki lub akcje flag")
+    if "schedule" in r:
+        if not module.stm or int(module.firmware) < 4:
+            raise ProtocolError("Harmonogram wymaga R0808 STM FW4")
+        from .commands import validate_schedule
+
+        validate_schedule(r["schedule"])
     return r
 
 
@@ -139,15 +213,20 @@ def write_plan(module, number, r):
         kind, target, data = slot["type"], slot["target"], slot["data"]
         if kind == 5:
             commands.append(
-                csv(
-                    "RulePulse",
-                    module.id,
-                    number,
-                    index,
-                    target,
-                    data[0],
-                    data[1] | data[2] << 8,
-                    data[3],
+                "AT+RulePulse="
+                + ",".join(
+                    map(
+                        str,
+                        (
+                            module.id,
+                            number,
+                            index,
+                            target,
+                            data[0],
+                            data[1] | data[2] << 8,
+                            data[3],
+                        ),
+                    )
                 )
             )
         elif kind:
@@ -156,13 +235,17 @@ def write_plan(module, number, r):
         commands.append(csv("RulePWM", module.id, number, *r["pwm"]))
     if module.thermostats:
         commands.append(csv("RuleTemp", module.id, number, *r["temperature"]))
+    if "flags" in r:
+        commands.append(csv("RuleFlags", module.id, number, *r["flags"]))
+    if "schedule" in r:
+        commands.append(csv("RuleTime", module.id, number, *r["schedule"]))
     commands.append(rule_command(module, number, r))
     return commands
 
 
 async def read_rule(client, module, number):
     integer(number, 1, 16)
-    if module.old:
+    if module.old or module.mini:
         raise ProtocolError("OLD nie udostępnia odczytu reguł")
 
     async def get(name, *args):
@@ -187,7 +270,7 @@ async def read_rule(client, module, number):
         "pwm": None,
         "temperature": None,
     }
-    for index in range(1, 5):
+    for index in range(1, module.remote_slots + 1):
         v = await get("RuleRemote", index)
         if len(v) < 3 or v[0] != index:
             raise ProtocolError("Nieprawidłowa odpowiedź slotu")
@@ -196,4 +279,8 @@ async def read_rule(client, module, number):
         result["pwm"] = await get("RulePWM")
     if module.thermostats:
         result["temperature"] = await get("RuleTemp")
+    if module.flags:
+        result["flags"] = await get("RuleFlags")
+    if module.stm and int(module.firmware) >= 4:
+        result["schedule"] = await get("RuleTime")
     return validate(module, number, result, client.modules)

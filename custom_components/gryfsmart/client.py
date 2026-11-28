@@ -115,6 +115,7 @@ class GryfClient:
             # Reconnect does not turn initial snapshots into contact events.
             state.inputs = state.outputs = None
             state.pwm = None
+            state.flags = None
             state.shutters.clear()
             state.temperatures.clear()
             state.thermostats.clear()
@@ -205,7 +206,7 @@ class GryfClient:
         direct = await self.identity()
         found = {direct.id: direct}
         start = 0
-        maximum = 34 if direct.model == "ETH0606T" else 35
+        maximum = 34 if direct.gateway else 35
         for hop in range(start, maximum):
             self.sequence = self.sequence % 65535 + 1
             sequence = f"{self.sequence:X}"
@@ -221,7 +222,7 @@ class GryfClient:
             if module.id in found:
                 if (
                     hop == 0
-                    and direct.model != "ETH0606T"
+                    and not direct.gateway
                     and (module.model, module.firmware, module.id)
                     == (direct.model, direct.firmware, direct.id)
                 ):
@@ -271,7 +272,15 @@ class GryfClient:
                     raise ProtocolError("Module identity changed; rescan the network")
                 module.firmware = actual.firmware
             state.online = True
+            if module.mini:
+                return
             if module.old:
+                if int(module.firmware) >= 11:
+                    await self.request(
+                        f"AT+GetOut={module.id}",
+                        lambda line: line.startswith((f"O={module.id},", f"o={module.id},"))
+                        and self.store.apply(line) is not None,
+                    )
                 return
             await self.request(
                 f"AT+GetInputs={module.id}",
@@ -287,6 +296,8 @@ class GryfClient:
                         and self.store.apply(line) is not None
                     ),
                 )
+            if module.flags:
+                await self.request(csv("GetFlags", module.id), lambda line: line.startswith(f"Flags={module.id},") and self.store.apply(line) is not None)
             if module.pwm:
                 await self.read_pwm(module.id)
             for channel in range(1, module.shutters + 1):
@@ -300,7 +311,7 @@ class GryfClient:
                         and self.store.apply(line) is not None
                     ),
                 )
-            if module.model == "R0808":
+            if module.model in ("R0808", "R0808-STM"):
                 for channel in (1, 2):
                     try:
                         await self.request(
@@ -326,6 +337,40 @@ class GryfClient:
                 if not self.connected:
                     raise ConnectionLost(str(error)) from error
         self.on_change()
+
+    async def flag(self, address, channel, action):
+        if not self.modules[address].flags or not 1 <= channel <= 8 or action not in (1, 2, 3):
+            raise ProtocolError("Nieprawidłowa akcja flagi")
+        async with self.control_lock:
+            await self.request(csv("SetFlag", address, channel, action), lambda line: line == f"RuleOK={address}", mutation=True)
+            await self.request(csv("GetFlags", address), lambda line: line.startswith(f"Flags={address},") and self.store.apply(line) is not None)
+
+    async def protocol_command(self, address, name, parameters):
+        from .commands import build
+
+        module = self.modules.get(address)
+        if module is None:
+            raise ProtocolError("Nieznany moduł")
+        command, spec = build(module, name, parameters)
+        replies = []
+
+        def receive(line):
+            prefix, _, body = line.partition("=")
+            if "ERROR" in prefix and (body == str(address) or body.startswith(f"{address},") or prefix == "BoardERROR"):
+                replies.append(line)
+                return True
+            if prefix != spec["reply"] or not (body == str(address) or body.startswith(f"{address},")):
+                return False
+            replies.append(line)
+            return name != "ResetStats" or line.endswith(",END=1")
+
+        async with self.control_lock:
+            await self.request(command, receive, mutation=spec["mutation"], timeout=10)
+            if any("ERROR" in line.partition("=")[0] for line in replies):
+                raise ProtocolError(replies[-1])
+            if name == "SetFlag":
+                await self.request(csv("GetFlags", address), lambda line: line.startswith(f"Flags={address},") and self.store.apply(line) is not None)
+        return {"command": command, "replies": replies}
 
     async def read_shutter(self, address, channel):
         await self.request(
@@ -419,7 +464,7 @@ class GryfClient:
         command = f"AT+SetOut={address}," + ",".join(map(str, actions))
         async with self.control_lock:
             await self.request(command, lambda line: line == f"RuleOK={address}", mutation=True)
-            if not module.old:
+            if not module.old or int(module.firmware) >= 11:
                 await self.request(
                     f"AT+GetOut={address}",
                     lambda line: (
@@ -436,6 +481,10 @@ class GryfClient:
         )
         if (
             not self.modules[address].shutters
+            or (self.modules[address].old_shutter and (
+                action not in (1, 2, 3, 4, 5, 6, 9) or position != 0
+                or (action in (5, 6) and int(self.modules[address].firmware) < 2)
+            ))
             or channel not in range(1, 5)
             or not valid
         ):
@@ -455,7 +504,7 @@ class GryfClient:
             target = self.modules[address]
             if not target.forced_thermostat_on:
                 raise ProtocolError("Tryb ON wymaga firmware 32 lub nowszego w regulatorze")
-            if any(m.thermostats and not m.forced_thermostat_on
+            if any(m.thermostats and not m.transparent and not m.forced_thermostat_on
                    and (not target.position or not m.position or m.position < target.position)
                    for m in self.modules.values()):
                 raise ProtocolError("Zaktualizuj R0806T/R0808 po drodze do regulatora do firmware 32")
@@ -465,8 +514,8 @@ class GryfClient:
             desired = replace(cfg, **changes)
             if desired.hysteresis == 0:
                 target = self.modules[address]
-                if any(m.thermostats and int(m.firmware) < 33
-                       and (m.id == address or not target.position or not m.position or m.position < target.position)
+                if not target.zero_hysteresis or any(m.thermostats and not m.transparent and not m.zero_hysteresis
+                       and (not target.position or not m.position or m.position < target.position)
                        for m in self.modules.values()):
                     raise ProtocolError("Histereza 0 wymaga firmware 33 w regulatorze i R0806T/R0808 po drodze do niego")
             command = desired.command(address, channel)
@@ -535,7 +584,7 @@ class GryfClient:
             return desired
 
     async def save(self, address):
-        if self.modules[address].old:
+        if self.modules[address].old or self.modules[address].mini:
             raise ProtocolError("This integration does not edit OLD configuration")
         async with self.control_lock:
             await self.request(

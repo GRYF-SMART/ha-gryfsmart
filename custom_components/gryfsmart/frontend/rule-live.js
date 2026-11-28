@@ -16,7 +16,7 @@ export class RuleLive {
     }
     parent.append(box);this.nodes.push(r);this.update();
   }
-  entity(r){return this.rows.find(e=>e.entry===this.panel.selected().entry&&e.module_id===r.module()&&e.entity_id.startsWith(r.domain+'.')&&e.channel===r.channel());}
+  entity(r){return this.rows.find(e=>e.entry===this.panel.selected().entry&&e.module_id===r.module()&&e.entity_id.startsWith(r.domain+'.')&&e.channel===r.channel()&&e.kind!=="flag");}
   update(){
     if(!this.panel.el('module'))return;
     for(const r of this.nodes){

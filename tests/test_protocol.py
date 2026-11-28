@@ -205,7 +205,7 @@ class ClientTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("AT+RolAct=4,2,8,12,26", self.emulator.commands)
         self.assertIn("AT+RolAct=4,2,10,15,31", self.emulator.commands)
         for action, value in ((8, 0), (10, 256), (9, 1), (7, 101)):
-            with self.assertRaises(Exception):
+            with self.assertRaises(p.ProtocolError):
                 await self.client.shutter(4, 2, action, value)
         before = self.emulator.configs[3, 1]
         await self.client.thermostat(3, 1, setpoint=235, mode=1)

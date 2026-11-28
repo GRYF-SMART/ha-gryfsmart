@@ -1,7 +1,7 @@
 """Constants shared by the integration and the wire protocol."""
 
 DOMAIN = "gryfsmart"
-VERSION = "0.3.15"
+VERSION = "0.3.16"
 DEFAULT_PORT = 5000
 BAUDRATE = 115200
 TIMEOUT = 2.0
@@ -14,4 +14,13 @@ PROFILES = {
     "R0806T": (8, 6, 0, 2, 27),
     "S0804": (8, 0, 4, 0, 27),
     "R0806T-OLD": (8, 6, 0, 0, 4),
+    "S0804-OLD": (8, 0, 4, 0, 1),
+    "R0808-STM": (8, 8, 0, 2, 1),
+    "ETH-Mini-GATE": (0, 0, 0, 0, 4),
+}
+
+# First releases verified with destination-first, model-independent forwarding.
+TRANSPARENT_FIRMWARE = {
+    "ETH0606T": 37, "R0808": 38, "R0806T": 39, "S0804": 39,
+    "R0806T-OLD": 11, "S0804-OLD": 2, "R0808-STM": 4, "ETH-Mini-GATE": 4,
 }

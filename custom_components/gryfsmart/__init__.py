@@ -6,12 +6,14 @@ import time
 from contextlib import suppress
 
 import voluptuous as vol
-from homeassistant.exceptions import ConfigEntryNotReady
+from homeassistant.core import SupportsResponse
+from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service
 from homeassistant.helpers.storage import Store
 
 from .client import GryfClient
+from .commands import CATALOG
 from .const import DOMAIN, PLATFORMS
 from .panel import register, unregister
 from .project_names import apply_labels
@@ -23,6 +25,27 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
 async def async_setup(hass, config):
+    async def protocol_command(call):
+        entry = hass.config_entries.async_get_entry(call.data["entry_id"])
+        if entry is None or entry.domain != DOMAIN or not getattr(entry, "runtime_data", None):
+            raise HomeAssistantError("Integracja GRYFSMART nie jest uruchomiona")
+        try:
+            result = await entry.runtime_data.client.protocol_command(
+                call.data["module_id"], call.data["command"], call.data["parameters"]
+            )
+        except (ProtocolError, OSError, TimeoutError) as error:
+            raise HomeAssistantError(str(error)) from error
+        return result if call.return_response else None
+
+    service.async_register_admin_service(
+        hass, DOMAIN, "protocol_command", protocol_command,
+        schema=vol.Schema({
+            vol.Required("entry_id"): cv.string,
+            vol.Required("module_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=35)),
+            vol.Required("command"): vol.In(CATALOG["commands"]),
+            vol.Optional("parameters", default=list): list,
+        }), supports_response=SupportsResponse.OPTIONAL,
+    )
     if hasattr(service, "async_register_platform_entity_service"):
         service.async_register_platform_entity_service(
             hass, DOMAIN, "pulse", entity_domain="switch",

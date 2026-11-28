@@ -58,3 +58,34 @@ shutter_action:
           min: 0
           max: 255
           mode: box
+
+protocol_command:
+  name: Komenda protokołu modułu
+  description: Zaawansowana komenda z katalogu 0.3.16. Podaj parametry bez ID i sumy kontrolnej; integracja dodaje je automatycznie. Wymaga aktualnego firmware. Operacje sieciowe, adresowanie i aktualizacja firmware wymagają GRYFEXPERT.
+  fields:
+    entry_id:
+      name: Instalacja GRYFSMART
+      required: true
+      selector:
+        config_entry:
+          integration: gryfsmart
+    module_id:
+      name: ID modułu
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 35
+          mode: box
+    command:
+      name: Komenda
+      required: true
+      example: RulePulse
+      selector:
+        text:
+    parameters:
+      name: Lista parametrów (bez ID i sumy)
+      example: "[1, 1, 2, 1, 5, 0]"
+      default: []
+      selector:
+        object:

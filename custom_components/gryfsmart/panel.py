@@ -120,7 +120,11 @@ async def config_command(hass, connection, message):
                             "shutters": m.shutters,
                             "pwm": m.pwm,
                             "temperature": bool(m.thermostats),
-                            "editable": not m.old,
+                            "editable": not (m.old or m.mini),
+                            "old_shutter": m.old_shutter,
+                            "remote_slots": m.remote_slots,
+                            "flags": m.flags,
+                            "schedule": m.stm and int(m.firmware) >= 4,
                         }
                         for m in hub.client.modules.values()
                     ],

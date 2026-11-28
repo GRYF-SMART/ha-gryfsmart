@@ -108,16 +108,28 @@ class Emulator:
             "GetRuleRemote",
             "GetRulePWM",
             "GetRuleTemp",
+            "GetRuleFlags",
+            "GetRuleTime",
             "Rule",
             "RuleRemote",
             "RulePWM",
             "RuleTemp",
+            "RuleFlags",
+            "RuleTime",
             "RulePulse",
         ):
             try:
-                values = protocol.checked(text)
+                values = protocol.numbers(text) if name == "RulePulse" else protocol.checked(text)
+                if name == "RulePulse" and len(values) not in (6, 7):
+                    raise protocol.ProtocolError("RulePulse has no checksum")
+                if name == "RulePulse" and len(values) == 6:
+                    values.append(1)
                 rule = self.rules[address, values[1]]
                 number = values[1]
+                if name.endswith("Flags"):
+                    rule.setdefault("flags", [0] * 15)
+                if name.endswith("Time"):
+                    rule.setdefault("schedule", [0] * 9 + [720])
                 if name.startswith("Get"):
                     kind = name[3:]
                     if kind == "Rule":
@@ -145,7 +157,7 @@ class Emulator:
                         values = [
                             address,
                             number,
-                            *rule["pwm" if kind == "RulePWM" else "temperature"],
+                            *rule[{"RulePWM":"pwm", "RuleTemp":"temperature", "RuleFlags":"flags", "RuleTime":"schedule"}[kind]],
                         ]
                     return kind + "=" + ",".join(map(str, [*values, sum(values)]))
                 if name == "Rule":
@@ -170,7 +182,7 @@ class Emulator:
                         "data": [values[4], values[5] & 255, values[5] >> 8, values[6]],
                     }
                 else:
-                    rule["pwm" if name == "RulePWM" else "temperature"] = values[2:]
+                    rule[{"RulePWM":"pwm", "RuleTemp":"temperature", "RuleFlags":"flags", "RuleTime":"schedule"}[name]] = values[2:]
                 return f"RuleOK={address}"
             except (protocol.ProtocolError, KeyError, IndexError, TypeError):
                 return f"RuleERROR={address}"

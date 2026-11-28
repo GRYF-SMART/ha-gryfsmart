@@ -1,12 +1,12 @@
 """S0804 covers: firmware percent is 0 closed, 100 open, same as HA."""
 
+import voluptuous as vol
 from homeassistant.components.cover import (
     CoverDeviceClass,
     CoverEntity,
     CoverEntityFeature,
 )
 from homeassistant.helpers import service
-import voluptuous as vol
 
 from .entity import GryfEntity
 
@@ -40,6 +40,10 @@ class GryfCover(GryfEntity, CoverEntity):
     def __init__(self, hub, module, channel):
         super().__init__(hub, module, f"cover_{channel}", f"Roleta {channel}")
         self.channel = channel
+        if module.old_shutter:
+            self._attr_supported_features = (
+                CoverEntityFeature.OPEN | CoverEntityFeature.CLOSE | CoverEntityFeature.STOP
+            )
 
     @property
     def _status(self):

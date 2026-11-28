@@ -10,7 +10,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     hub = entry.runtime_data
     modules = list(hub.client.modules.values())
     entities = [GryfRescan(hub, modules[0])]
-    entities.extend(GryfSave(hub, module) for module in modules if not module.old)
+    entities.extend(GryfSave(hub, module) for module in modules if not (module.old or module.mini))
     async_add_entities(entities)
 
 

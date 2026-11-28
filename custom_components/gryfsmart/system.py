@@ -18,6 +18,7 @@ SECTIONS = {
 }
 ORDER = [
     "Wyjścia",
+    "Flagi",
     "Rolety",
     "PWM",
     "Wejścia",
@@ -82,6 +83,8 @@ def system_entities(hass, entries, user):
             section = SECTIONS.get(entity.domain, "Diagnostyka")
             if key.startswith("temperature_"):
                 section = "Temperatury"
+            if key.startswith("flag_"):
+                section = "Flagi"
             state = hass.states.get(entity.entity_id)
             fallback = (
                 entity.original_name
@@ -101,6 +104,7 @@ def system_entities(hass, entries, user):
                     "entity_id": entity.entity_id,
                     "name": entity.name or label(module, key, fallback),
                     "section": section,
+                    "kind": key.split("_", 1)[0],
                     "group": group,
                     "channel": int(channel) if channel.isdigit() else 0,
                 }

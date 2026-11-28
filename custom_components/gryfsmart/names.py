@@ -5,11 +5,12 @@ import re
 from .protocol import ProtocolError, crc16
 
 POLISH = "ĄĆĘŁŃÓŚŹŻąćęłńóśźż"
-MINIMUM = {"ETH0606T": 29, "R0808": 29, "R0806T": 29, "S0804": 30, "R0806T-OLD": 6}
+MINIMUM = {"ETH0606T": 29, "R0808": 29, "R0806T": 29, "S0804": 30,
+           "R0806T-OLD": 6, "S0804-OLD": 1, "R0808-STM": 1}
 
 
 def supported(module):
-    return int(module.firmware) >= MINIMUM[module.model]
+    return module.model in MINIMUM and int(module.firmware) >= MINIMUM[module.model]
 
 
 def keys(module):

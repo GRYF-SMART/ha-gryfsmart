@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-from .const import PROFILES
+from .const import PROFILES, TRANSPARENT_FIRMWARE
 
 
 class ProtocolError(Exception):
@@ -25,6 +25,7 @@ class Module:
     names: dict[str, str] = field(default_factory=dict, compare=False)
 
     def __post_init__(self):
+        self.model = next((name for name in PROFILES if name.upper() == self.model.upper()), self.model)
         if self.model not in PROFILES or not 1 <= self.id <= 35:
             raise ProtocolError("Invalid model or module address")
         # The four-digit 0xxx series predates the common numbering.
@@ -55,11 +56,11 @@ class Module:
 
     @property
     def thermostats(self):
-        return 2 if self.model in ("R0808", "R0806T") else 0
+        return 2 if self.model in ("R0808", "R0806T", "R0808-STM") else 0
 
     @property
     def forced_thermostat_on(self):
-        return bool(self.thermostats and int(self.firmware) >= 32)
+        return bool(self.thermostats and (self.stm or int(self.firmware) >= 32))
 
     @property
     def pwm(self):
@@ -68,6 +69,45 @@ class Module:
     @property
     def old(self):
         return self.model == "R0806T-OLD"
+
+    @property
+    def old_shutter(self):
+        return self.model == "S0804-OLD"
+
+    @property
+    def stm(self):
+        return self.model == "R0808-STM"
+
+    @property
+    def gateway(self):
+        return self.model in ("ETH0606T", "ETH-Mini-GATE")
+
+    @property
+    def mini(self):
+        return self.model == "ETH-Mini-GATE"
+
+    @property
+    def remote_slots(self):
+        return 1 if self.old_shutter else 4
+
+    @property
+    def transparent(self):
+        return int(self.firmware) >= TRANSPARENT_FIRMWARE[self.model]
+
+    @property
+    def zero_hysteresis(self):
+        return bool(self.thermostats and (self.stm or int(self.firmware) >= 33))
+
+    @property
+    def flags(self):
+        return not (self.old or self.old_shutter or self.mini) and (
+            self.stm or int(self.firmware) >= {"R0808": 34, "R0806T": 34, "S0804": 33, "ETH0606T": 33}[self.model]
+        )
+
+    def timed(self, mode=1):
+        if mode == 3:
+            return self.model == "R0806T" and int(self.firmware) >= 35
+        return bool(self.thermostats and (self.stm or int(self.firmware) >= 33))
 
 
 def find(line):
@@ -173,6 +213,7 @@ class ModuleState:
     temperatures: dict[int, tuple[float, float]] = field(default_factory=dict)
     configs: dict[int, ThermostatConfig] = field(default_factory=dict)
     thermostats: dict[int, tuple] = field(default_factory=dict)
+    flags: int | None = None
     pwm: tuple[int, int, int, int, int] | None = None
     last_seen: float = 0
     online: bool = False
@@ -206,6 +247,7 @@ class StateStore:
             "TEMP",
             "THERM",
             "PWM",
+            "Flags",
         ):
             return None
         values = numbers(text)
@@ -261,6 +303,11 @@ class StateStore:
             ):
                 return None
             state.shutters[channel] = tuple(values[2:])
+        elif prefix == "Flags":
+            values = checked(text)
+            if not module.flags or len(values) != 2 or not 0 <= values[1] <= 255:
+                return None
+            state.flags = values[1]
         elif prefix == "PWM":
             if (
                 not module.pwm
@@ -308,7 +355,7 @@ class StateStore:
                 or any(values[i] not in (0, 1) for i in (3, 4, 8))
                 or not -550 <= values[5] <= 1250
                 or not -550 <= values[6] <= 1250
-                or not 1 <= values[7] <= 200
+                or not 0 <= values[7] <= 200
             ):
                 return None
             state.thermostats[values[1]] = (*values[2:], time.monotonic())

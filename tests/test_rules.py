@@ -45,7 +45,7 @@ class RuleTests(unittest.IsolatedAsyncioTestCase):
         await self.client.write_rule(3, 1, desired, baseline)
         self.assertEqual(await self.client.read_rule(3, 1), desired)
         commands = self.peer.commands
-        self.assertIn(protocol.csv("RulePulse", 3, 1, 3, 3, 2, 65535, 1), commands)
+        self.assertIn("AT+RulePulse=3,1,3,3,2,65535,1", commands)
         self.assertTrue(
             commands[commands.index(protocol.csv("SaveConfig", 3)) - 1].startswith(
                 "AT+GetRuleTemp="
