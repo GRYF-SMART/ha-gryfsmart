@@ -10,11 +10,11 @@
 
 ## Konfiguracja modułów przez Home Assistant
 
-Integracja GRYFSMART 0.3.17 obsługuje aktualizacje w panelu HA. Połączenie z konfiguratora wymaga GRYFEXPERT 0.5.94 lub nowszego.
+Integracja GRYFSMART 0.3.18 udostępnia natywny panel **GRYFEXPERT** w pasku bocznym Home Assistant, pod adresem `/gryfexpert`. Konfiguracja nazw i reguł, import nazw/grup projektu, diagnostyka połączenia i aktualizacja Flash działają w przeglądarce bez uruchamiania programu Windows. Pełny konfigurator Windows 0.5.94 może dodatkowo korzystać z mostu HA. Dotychczasowy adres `/gryfsmart-config` pozostaje zgodnym aliasem.
 
 ### Aktualizacja bezpośrednio w HA
 
-1. Zaktualizuj integrację do 0.3.17 lub nowszej i uruchom HA ponownie. Zaloguj się jako administrator i otwórz **GRYFSMART — Konfiguracja → Aktualizacja Flash modułów**.
+1. Zaktualizuj integrację do 0.3.18 lub nowszej i uruchom HA ponownie. Zaloguj się jako administrator i otwórz **GRYFEXPERT → Aktualizacja Flash modułów**.
 2. Wybierz moduł i kliknij **Sprawdź i pobierz firmware**. HA pobierze manifest i właściwy HEX z publicznego wydania GitHub oraz sprawdzi MCU, zegar, SHA-256, rekordy HEX i granicę bootloadera. Wymagany jest dostęp HTTPS do GitHub.
 3. Sprawdź model, ID oraz bieżącą i docelową wersję. Kliknij **Aktualizuj Flash** i potwierdź wyłączenie wyjść. Zapewnij ciągłe zasilanie i połączenie.
 4. Panel pokaże postęp. Zadanie działa w tle także po opuszczeniu panelu. Zakończenie wymaga CRC całego obrazu, startu aplikacji i ponownego odczytu wersji. Po zakończeniu HA wznowi odczyty stanów.
@@ -36,7 +36,13 @@ Flash przez most HA obsługuje **R0806T, R0808 i S0804** z bootloaderem **v11-ch
 
 Most TCP przesyła klucz i komendy bez szyfrowania. Korzystaj z zaufanej sieci lokalnej lub VPN, bez przekierowania portu do Internetu. Zmiana klucza lub wyłączenie mostu w opcjach przeładowuje integrację i kończy dotychczasową sesję.
 
-Aktualizacja istniejącej integracji zachowuje jej identyfikatory encji. Przy zastępowaniu starszego, odrębnego sterownika wykonaj kopię zapasową HA i zaplanuj mapowanie encji, zwłaszcza istniejących `light.*` na wyjścia `switch.*`. Instalacja mostu sama nie migruje pulpitu ani automatyzacji. Testy wykonano na symulatorach komunikacji. Odbiór fizycznego adaptera i modułów wymaga testu instalacyjnego.
+### Migracja starszej konfiguracji YAML
+
+Przed zastąpieniem starego sterownika wykonaj pełną kopię zapasową HA. Wersja 0.3.18 importuje istniejącą sekcję `gryfsmart:` z polami `port`, `module_count`, `light`, `output`, `cover`, `input` i `binary_sensor`, także z plików `!include`. Zachowaj dokładne nazwy i ID kanałów. Import używa tych samych identyfikatorów rejestru co poprzedni sterownik: `light.*` pozostają światłami, `output` przełącznikami, `cover` roletami, a `input` czujnikami `sensor.*` o wartościach 0/1/2/3 (kontakt/krótkie/długie naciśnięcie). Zachowane są nazwy użytkownika i przypisania pomieszczeń. Import nie edytuje pulpitów ani automatyzacji i nie zapisuje ustawień do modułów. Stare pole `cover.time` jest zachowane w mapowaniu, ale nie jest wysyłane do firmware. Oba sterowniki nie mogą równocześnie korzystać z jednego portu.
+
+Zgodność konfiguracji YAML nie oznacza obsługi starego firmware modułów. Nowy protokół wymaga tekstowej identyfikacji modelu, obsługiwanej wersji aplikacji i poprawnej trasy. Gdy moduły nie odpowiadają lub wersja jest za stara, konfiguracja nie zostanie uznana za gotową. Nie należy omijać tej kontroli przez przypisanie modelu na podstawie samego adresu. W takim przypadku zachowaj starą instalację i wykonaj osobno autoryzowaną aktualizację modułów. Pierwsze wgranie bootloadera nadal wymaga ISP.
+
+W panelu **GRYFEXPERT → Połączenie** przycisk **Sprawdź połączenie (odczyt)** odczytuje bieżące stany i pokazuje odpowiedzi poszczególnych modułów. Nie przełącza wyjść i nie zapisuje konfiguracji. Test odmawia działania w trakcie sesji serwisowej lub odzyskiwania Flash. Testy wydania wykonano na symulatorach komunikacji i rzeczywistym środowisku HA w CI. Odbiór fizycznego adaptera i modułów wymaga testu instalacyjnego.
 
 ## Instalacja przez HACS
 
