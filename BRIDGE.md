@@ -4,6 +4,14 @@
 
 Integracja GRYFSMART 0.3.18 udostępnia natywny panel **GRYFEXPERT** w pasku bocznym Home Assistant, pod adresem `/gryfexpert`. Konfiguracja nazw i reguł, import nazw/grup projektu, diagnostyka połączenia i aktualizacja Flash działają w przeglądarce bez uruchamiania programu Windows. Pełny konfigurator Windows 0.5.94 może dodatkowo korzystać z mostu HA. Dotychczasowy adres `/gryfsmart-config` pozostaje zgodnym aliasem.
 
+### Instalacja integracji
+
+**HA 2026.11 i nowszy:** otwórz **Ustawienia → Marketplace → Dodaj z linku**, podaj `https://github.com/GRYF-SMART/ha-gryfsmart`, otwórz **GRYFSMART**, wybierz **0.3.18 lub nowszą → Zainstaluj** i uruchom HA ponownie. Wbudowany Marketplace zastępuje HACS; dodanie własnego repozytorium może wymagać połączenia GitHub. [Dokumentacja Marketplace](https://www.home-assistant.io/integrations/marketplace/).
+
+**HA 2025.6–2026.10:** użyj HACS, dodaj powyższe repozytorium jako **Integration**, pobierz GRYFSMART i uruchom HA ponownie.
+
+Istniejąca sekcja `gryfsmart:` w YAML jest importowana automatycznie. Zachowaj ją i nie twórz drugiego połączenia z tym samym portem. Nową integrację dodaj w **Ustawienia → Urządzenia i usługi** tylko wtedy, gdy nie masz istniejącego YAML ani wpisu GRYFSMART.
+
 ### Aktualizacja bezpośrednio w HA
 
 1. Zaktualizuj integrację do 0.3.18 lub nowszej i uruchom HA ponownie. Zaloguj się jako administrator i otwórz **GRYFEXPERT → Aktualizacja Flash modułów**.
