@@ -44,17 +44,27 @@ Zgodność konfiguracji YAML nie oznacza obsługi starego firmware modułów. No
 
 W panelu **GRYFEXPERT → Połączenie** przycisk **Sprawdź połączenie (odczyt)** odczytuje bieżące stany i pokazuje odpowiedzi poszczególnych modułów. Nie przełącza wyjść i nie zapisuje konfiguracji. Test odmawia działania w trakcie sesji serwisowej lub odzyskiwania Flash. Testy wydania wykonano na symulatorach komunikacji i rzeczywistym środowisku HA w CI. Odbiór fizycznego adaptera i modułów wymaga testu instalacyjnego.
 
-## Instalacja przez HACS
+## Instalacja — HA 2026.11 i nowszy (Marketplace)
 
 Repozytorium integracji: **[GRYF-SMART/ha-gryfsmart](https://github.com/GRYF-SMART/ha-gryfsmart)**.
+
+1. Jako administrator otwórz **Ustawienia → Marketplace → Dodaj z linku** i podaj `https://github.com/GRYF-SMART/ha-gryfsmart`. W razie prośby połącz GitHub.
+2. Otwórz **GRYFSMART**, wybierz **0.3.18 lub nowszą** i kliknij **Zainstaluj**.
+3. Uruchom Home Assistant ponownie. Panel **GRYFEXPERT** pojawi się po uruchomieniu integracji.
+
+Marketplace zastępuje HACS od HA 2026.11. [Oficjalna dokumentacja](https://www.home-assistant.io/integrations/marketplace/).
+
+Istniejąca sekcja `gryfsmart:` w YAML jest importowana automatycznie; zachowaj ją i nie twórz drugiego połączenia. Bez istniejącego YAML ani wpisu GRYFSMART dodaj integrację w **Ustawienia → Urządzenia i usługi**, wybierając Ethernet lub RS-232.
+
+## Instalacja przez HACS — HA 2025.6–2026.10
 
 1. W HACS otwórz menu ⋮ → **Custom repositories / Repozytoria niestandardowe**.
 2. Dodaj `https://github.com/GRYF-SMART/ha-gryfsmart`, kategoria **Integration**.
 3. Znajdź **GRYFSMART**, pobierz i uruchom ponownie Home Assistant.
-4. Otwórz **Ustawienia → Urządzenia i usługi → Dodaj integrację → GRYFSMART**.
+4. Jeśli nie masz istniejącej sekcji `gryfsmart:` w YAML ani wpisu integracji, otwórz **Ustawienia → Urządzenia i usługi → Dodaj integrację → GRYFSMART**.
 5. Wybierz Ethernet lub RS-232 i podaj parametry połączenia. Integracja wymaga HA 2025.6 lub nowszego.
 
-Instalacja ręczna: rozpakuj ZIP z linku na górze i skopiuj katalog `custom_components/gryfsmart` do katalogu `config/custom_components/gryfsmart` w Home Assistant. Następnie uruchom HA ponownie i dodaj integrację.
+Instalacja ręczna: rozpakuj ZIP z linku na górze i skopiuj katalog `custom_components/gryfsmart` do katalogu `config/custom_components/gryfsmart` w Home Assistant. Następnie uruchom HA ponownie. Istniejący YAML zostanie zaimportowany; integrację dodaj ręcznie tylko przy nowej instalacji.
 
 ## Połączenie i obsługa
 
