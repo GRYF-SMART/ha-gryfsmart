@@ -79,7 +79,7 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
             ("cover", 4),
             ("event", 38),
             ("climate", 4),
-            ("sensor", 14),
+            ("sensor", 15),
             ("button", 5),
             ("number", 1),
         ]:
@@ -270,6 +270,52 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         await self.hass.config_entries.async_unload(entry.entry_id)
         await self.hass.async_block_till_done()
         self.assertFalse(hub.client.connected)
+
+    async def test_expert_options_session_resume_and_unload(self):
+        import asyncio
+        import socket
+
+        flow = await self.hass.config_entries.flow.async_init("gryfsmart", context={"source": "user"})
+        flow = await self.hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "ethernet"})
+        flow = await self.hass.config_entries.flow.async_configure(flow["flow_id"],
+            {"host": self.settings["host"], "port": self.settings["port"]})
+        entry = flow["result"]
+        await self.hass.async_block_till_done()
+        with socket.socket() as available:
+            available.bind(("127.0.0.1", 0))
+            port = available.getsockname()[1]
+        options = await self.hass.config_entries.options.async_init(entry.entry_id)
+        options = await self.hass.config_entries.options.async_configure(options["flow_id"], {"next_step_id": "expert"})
+        settings = {"expert_enabled": True, "expert_port": port, "expert_id": "HA-TEST", "expert_key": "a" * 32}
+        await self.hass.config_entries.options.async_configure(options["flow_id"], settings)
+        await self.hass.async_block_till_done()
+        hub = entry.runtime_data
+        self.assertEqual(hub.client.settings["host"], self.settings["host"])
+        self.assertIsNotNone(hub.bridge.server)
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(("GRYFHA/1 HELLO " + "a" * 32 + " HA-TEST\r").encode())
+        self.assertTrue((await hub.bridge.line(reader)).startswith("GRYFHA/1 READY "))
+        before = list(self.emulator.commands)
+        await asyncio.sleep(1.2)
+        self.assertEqual(self.emulator.commands, before)
+        writer.write(b"BYE\r")
+        self.assertEqual(await asyncio.wait_for(reader.read(), 3), b"")
+        writer.close()
+        await writer.wait_closed()
+        async with asyncio.timeout(10):
+            while not hub.client.connected or not all(state.online for state in hub.client.store.states.values()):
+                await asyncio.sleep(0.1)
+        self.assertFalse(hub.client.service_active)
+        self.assertIn("AT+GetOut=1", self.emulator.commands[len(before):])
+        reader, writer = await asyncio.open_connection("127.0.0.1", port)
+        writer.write(("GRYFHA/1 HELLO " + "a" * 32 + " HA-TEST\r").encode())
+        await hub.bridge.line(reader)
+        await self.hass.config_entries.async_unload(entry.entry_id)
+        self.assertEqual(await asyncio.wait_for(reader.read(), 3), b"")
+        writer.close()
+        await writer.wait_closed()
+        self.assertFalse(hub.client.connected)
+        self.assertFalse(hub.wire_gate.locked())
 
     async def test_eeprom_names_and_stable_registry(self):
         from dataclasses import replace

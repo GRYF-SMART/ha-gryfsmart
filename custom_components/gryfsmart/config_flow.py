@@ -1,5 +1,6 @@
 """Configure the connection from the Home Assistant UI."""
 
+import re
 import uuid
 
 import voluptuous as vol
@@ -113,7 +114,25 @@ class GryfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
 class GryfOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
-        return self.async_show_menu(step_id="init", menu_options=["ethernet", "serial"])
+        return self.async_show_menu(step_id="init", menu_options=["ethernet", "serial", "expert"])
+
+    async def async_step_expert(self, user_input=None):
+        defaults = dict(self.config_entry.data) | dict(self.config_entry.options)
+        errors = {}
+        if user_input is not None:
+            if (not re.fullmatch(r"[0-9a-fA-F]{32}", user_input["expert_key"])
+                    or not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", user_input["expert_id"])):
+                errors["base"] = "invalid_expert"
+            else:
+                return self.async_create_entry(title="", data=defaults | user_input)
+            defaults.update(user_input)
+        return self.async_show_form(step_id="expert", errors=errors, data_schema=vol.Schema({
+            vol.Required("expert_enabled", default=defaults.get("expert_enabled", False)): bool,
+            vol.Required("expert_port", default=defaults.get("expert_port", 4212)): vol.All(
+                vol.Coerce(int), vol.Range(min=1024, max=65535)),
+            vol.Required("expert_id", default=defaults.get("expert_id", "HA-1")): str,
+            vol.Required("expert_key", default=defaults.get("expert_key", uuid.uuid4().hex)): str,
+        }))
 
     async def async_step_ethernet(self, user_input=None):
         return await self._connection("ethernet", user_input)
@@ -133,7 +152,7 @@ class GryfOptionsFlow(config_entries.OptionsFlow):
                     errors["base"] = "wrong_gateway"
                 else:
                     settings["gateway_mac"] = mac
-                    return self.async_create_entry(title="", data=settings)
+                    return self.async_create_entry(title="", data=defaults | settings)
             except IncompatibleFirmware:
                 errors["base"] = "firmware_required"
             except (OSError, TimeoutError, ProtocolError):

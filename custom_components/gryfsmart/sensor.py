@@ -14,13 +14,34 @@ from .entity import GryfEntity
 
 async def async_setup_entry(hass, entry, async_add_entities):
     hub = entry.runtime_data
-    entities = []
+    entities = [GryfExpertSession(hub)]
     for module in hub.client.modules.values():
         entities.append(GryfFirmware(hub, module))
         entities.extend(
             GryfTemperature(hub, module, channel) for channel in range(1, module.temperatures + 1)
         )
     async_add_entities(entities)
+
+
+class GryfExpertSession(SensorEntity):
+    _attr_should_poll = False
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:lan-connect"
+    _attr_name = "GRYFEXPERT — sesja serwisowa"
+
+    def __init__(self, hub):
+        self.hub = hub
+        self._attr_unique_id = f"{hub.entry.unique_id or hub.entry.entry_id}_expert_session"
+
+    @property
+    def native_value(self):
+        if self.hub.client.service_active:
+            return "active"
+        return "ready" if self.hub.bridge.server else "disabled"
+
+    async def async_added_to_hass(self):
+        await super().async_added_to_hass()
+        self.async_on_remove(self.hub.subscribe(self.async_write_ha_state))
 
 
 class GryfTemperature(GryfEntity, SensorEntity):

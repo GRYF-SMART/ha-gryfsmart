@@ -6,13 +6,15 @@ import time
 from contextlib import suppress
 
 import voluptuous as vol
+from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service
 from homeassistant.helpers.storage import Store
 
-from .client import GryfClient
+from .bridge import ExpertBridge
+from .client import GryfClient, ServiceBusy
 from .commands import CATALOG
 from .const import DOMAIN, PLATFORMS
 from .panel import register, unregister
@@ -69,6 +71,8 @@ class GryfHub:
         self.listeners, self.event_listeners = set(), {}
         self.client = GryfClient(dict(entry.data) | dict(entry.options), self.changed, self.event)
         self.task = None
+        self.wire_gate = asyncio.Lock()
+        self.bridge = ExpertBridge(self)
         self.names_lock = asyncio.Lock()
         self.name_store = Store(hass, 1, f"gryfsmart_names_{entry.entry_id}")
         self.saved_names = {}
@@ -96,6 +100,7 @@ class GryfHub:
         await self.client.discover()
         await self.refresh_names()
         await self.client.refresh()
+        await self.bridge.start()
 
     async def refresh_names(self):
         async with self.names_lock:
@@ -127,46 +132,50 @@ class GryfHub:
         try:
             while True:
                 await asyncio.sleep(1)
-                try:
-                    if not self.client.connected:
-                        await self.client.connect()
-                        direct = await self.client.identity()
-                        expected = self.client.modules.get(direct.id)
-                        if expected is None or expected.model != direct.model:
-                            raise ProtocolError("Connected network changed; rescan modules")
-                        saved_mac = self.client.settings.get("gateway_mac")
-                        if saved_mac and self.client.gateway_mac != saved_mac:
-                            raise ProtocolError("Gateway MAC changed")
-                        await self.refresh_names()
-                        await self.client.refresh()
-                        next_poll, reconnect_delay = time.monotonic() + 30, 2
-                    if time.monotonic() >= next_poll:
-                        await self.client.refresh()
-                        next_poll = time.monotonic() + 30
-                    details = set(self.client.details)
-                    for address, state in self.client.store.states.items():
-                        details.update(
-                            (address, channel)
-                            for channel, status in state.shutters.items()
-                            if status[0] or status[4]
-                        )
-                    for address, channel in details:
-                        try:
-                            await self.client.read_shutter(address, channel)
-                        except (TimeoutError, ProtocolError):
-                            self.client.details.discard((address, channel))
-                    # Also expire temperature availability without incoming frames.
-                    self.changed()
-                except (OSError, TimeoutError, ProtocolError) as error:
-                    _LOGGER.debug("GRYFSMART reconnect: %s", error)
-                    await self.client.close()
-                    self.changed()
-                    await asyncio.sleep(reconnect_delay)
-                    reconnect_delay = min(reconnect_delay * 2, 30)
+                async with self.wire_gate:
+                    try:
+                        if not self.client.connected:
+                            await self.client.connect()
+                            direct = await self.client.identity()
+                            expected = self.client.modules.get(direct.id)
+                            if expected is None or expected.model != direct.model:
+                                raise ProtocolError("Connected network changed; rescan modules")
+                            saved_mac = self.client.settings.get("gateway_mac")
+                            if saved_mac and self.client.gateway_mac != saved_mac:
+                                raise ProtocolError("Gateway MAC changed")
+                            await self.refresh_names()
+                            await self.client.refresh()
+                            next_poll, reconnect_delay = time.monotonic() + 30, 2
+                        if time.monotonic() >= next_poll:
+                            await self.client.refresh()
+                            next_poll = time.monotonic() + 30
+                        details = set(self.client.details)
+                        for address, state in self.client.store.states.items():
+                            details.update(
+                                (address, channel)
+                                for channel, status in state.shutters.items()
+                                if status[0] or status[4]
+                            )
+                        for address, channel in details:
+                            try:
+                                await self.client.read_shutter(address, channel)
+                            except (TimeoutError, ProtocolError):
+                                self.client.details.discard((address, channel))
+                        # Also expire temperature availability without incoming frames.
+                        self.changed()
+                    except ServiceBusy:
+                        continue
+                    except (OSError, TimeoutError, ProtocolError) as error:
+                        _LOGGER.debug("GRYFSMART reconnect: %s", error)
+                        await self.client.close()
+                        self.changed()
+                        await asyncio.sleep(reconnect_delay)
+                        reconnect_delay = min(reconnect_delay * 2, 30)
         except asyncio.CancelledError:
             pass
 
     async def stop(self):
+        await self.bridge.stop()
         if self.task:
             self.task.cancel()
             with suppress(asyncio.CancelledError):
@@ -190,6 +199,11 @@ async def async_setup_entry(hass, entry):
         await hub.stop()
         raise
     entry.async_on_unload(entry.add_update_listener(_reload))
+
+    async def stop_bridge(event):
+        await hub.stop()
+
+    entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop_bridge))
     # A background task does not hold HA startup open for this permanent loop.
     hub.task = entry.async_create_background_task(hass, hub.run(), "gryfsmart-monitor")
     return True
