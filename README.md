@@ -1,12 +1,12 @@
 # GRYFSMART dla Home Assistant
 
-**[Pobierz najnowszą integrację 0.3.16 ZIP](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.16/GRYFSMART-HomeAssistant-0.3.16.zip)**
+**[Pobierz najnowszą integrację 0.3.17 ZIP](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.17/GRYFSMART-HomeAssistant-0.3.17.zip)**
 
 | Wersja | Data publikacji | Pobieranie | Zmiany |
 |---|---|---|---|
+| **0.3.17** | 2026-12-04 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.17/GRYFSMART-HomeAssistant-0.3.17.zip) | GRYFEXPERT 0.5.94 i Home Assistant 0.3.17 — Flash bezpośrednio w panelu HA oraz konfiguracja i Flash przez most GRYFEXPERT. Panel HA GRYFSMART — Konfiguracja: wybór modułu, pobranie publicznego HEX z kontrolą SHA-256/modelu/MCU/zegara, potwierdzenie administratora, zapis w tle i postęp. Aktualizacja działa także przy wyłączonym zewnętrznym moście TCP. Wybór… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.17) |
 | **0.3.16** | 2026-11-28 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.16/GRYFSMART-HomeAssistant-0.3.16.zip) | Naprawiono zapis RulePulse (bez nieobsługiwanej sumy), odczyt termostatu z histerezą 0 i walidację tras przez mieszaną magistralę. Dodano modele R0808-STM, S0804-OLD i ETH-Mini-GATE, poprawiono możliwości modeli OLD oraz akcje rolet. Flagi mają osobne encje; edytor reguł zachowuje warunki flag i harmonogramy STM. Akcja administratora… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.16) |
 | **0.3.15** | 2026-11-13 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.15/GRYFSMART-HomeAssistant-0.3.15.zip) | GRYFSMART Home Assistant 0.3.15 Komplet dziewięciu akcji rolet: OTWÓRZ, STOP, ZAMKNIJ, oba kierunkowe STEP, STEP cykliczny, otwieranie i zamykanie na czas oraz pozycja procentowa. Usługa gryfsmart.shutter_action przyjmuje czas w sekundach dla obu akcji czasowych. Parametry walidowane są przed wysłaniem. Zgodne z protokołem modułów GRYF i GRYFEXPERT 0.5.60.… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.15) |
-| **0.3.14** | 2026-11-05 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.14/GRYFSMART-HomeAssistant-0.3.14.zip) | R0806T FW35: nowa akcja Włącz po czasie i pozostaw włączone. Stan wyjścia zachowany podczas opóźnienia, po terminie ON. Zdalna akcja wymaga R0806T FW35 na całej drodze. Pozostałe modele bez zmian. Po zakończeniu aktualizacji sprzętu zaktualizuj integrację, zrestartuj HA i odśwież przeglądarkę. [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.14) |
 
 ## Instalacja przez HACS
 
