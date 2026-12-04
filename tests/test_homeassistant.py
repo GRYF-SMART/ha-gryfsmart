@@ -106,6 +106,18 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
             def send_error(self, msg_id, code, message):
                 self.error = code, message
 
+        firmware_guest = Connection()
+        firmware_guest.user = SimpleNamespace(is_admin=False)
+        firmware_handler = inspect.unwrap(panel.firmware_command)
+        await firmware_handler(self.hass, firmware_guest, {"id": 898, "action": "status", "entry": entry.entry_id})
+        self.assertEqual(firmware_guest.error[0], "unauthorized")
+        firmware_admin = Connection()
+        before_firmware = list(self.emulator.commands)
+        await firmware_handler(self.hass, firmware_admin, {"id": 898, "action": "status", "entry": entry.entry_id})
+        self.assertEqual(firmware_admin.result["state"], "idle")
+        self.assertEqual(self.emulator.commands, before_firmware)
+        self.assertIsNotNone(entry.runtime_data.bridge.local_server)
+        self.assertIsNone(entry.runtime_data.bridge.server)
         connection = Connection()
         overview = inspect.unwrap(panel.system_entities_command)
         commands_before = list(self.emulator.commands)

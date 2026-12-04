@@ -57,6 +57,7 @@ async def register(hass, entry, hub):
             websocket_api.async_register_command(hass, system_entities_command)
             websocket_api.async_register_command(hass, refresh_names_command)
             websocket_api.async_register_command(hass, names_command)
+            websocket_api.async_register_command(hass, firmware_command)
             state["registered"] = True
         state["entries"][entry.entry_id] = (entry, hub)
         if not state["visible"]:
@@ -81,6 +82,33 @@ def unregister(hass, entry):
     if not state["entries"] and state["visible"]:
         frontend.async_remove_panel(hass, PATH)
         state["visible"] = False
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "gryfsmart/firmware",
+    vol.Required("action"): vol.In(["status", "check", "start"]),
+    vol.Required("entry"): str,
+    vol.Optional("module"): vol.All(int, vol.Range(min=1, max=35)),
+    vol.Optional("token"): str,
+    vol.Optional("confirmed", default=False): bool,
+})
+@websocket_api.async_response
+async def firmware_command(hass, connection, message):
+    if not connection.user.is_admin:
+        connection.send_error(message["id"], "unauthorized", "Aktualizacja wymaga administratora")
+        return
+    try:
+        _, hub = hass.data[KEY]["entries"][message["entry"]]
+        manager = hub.firmware
+        if message["action"] == "check":
+            result = await manager.check(message["module"], connection.user.id)
+        elif message["action"] == "start":
+            result = await manager.start(message["token"], connection.user.id, message["confirmed"])
+        else:
+            result = manager.status()
+        connection.send_result(message["id"], result)
+    except (KeyError, ValueError, ProtocolError, OSError, TimeoutError) as error:
+        connection.send_error(message["id"], "firmware_error", str(error))
 
 
 @websocket_api.websocket_command(

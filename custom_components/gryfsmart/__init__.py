@@ -17,6 +17,7 @@ from .bridge import ExpertBridge
 from .client import GryfClient, ServiceBusy
 from .commands import CATALOG
 from .const import DOMAIN, PLATFORMS
+from .firmware import FirmwareManager
 from .panel import register, unregister
 from .project_names import apply_labels
 from .protocol import ProtocolError
@@ -73,6 +74,7 @@ class GryfHub:
         self.task = None
         self.wire_gate = asyncio.Lock()
         self.bridge = ExpertBridge(self, Store(hass, 1, f"gryfsmart_flash_{entry.entry_id}"))
+        self.firmware = FirmwareManager(self)
         self.names_lock = asyncio.Lock()
         self.name_store = Store(hass, 1, f"gryfsmart_names_{entry.entry_id}")
         self.saved_names = {}
@@ -182,6 +184,7 @@ class GryfHub:
             pass
 
     async def stop(self):
+        await self.firmware.stop()
         await self.bridge.stop()
         if self.task:
             self.task.cancel()

@@ -8,6 +8,7 @@ import asyncio
 import hmac
 import logging
 import re
+import secrets
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 
 from .flash import FlashInterlock
@@ -21,6 +22,8 @@ class ExpertBridge:
         self.hub = hub
         self.flash = FlashInterlock(hub.client, store)
         self.server = None
+        self.local_server = None
+        self.local_key = secrets.token_hex(16)
         self.tasks = set()
         self.owner = None
         self.stopping = False
@@ -28,20 +31,23 @@ class ExpertBridge:
     async def start(self):
         await self.flash.load()
         settings = self.hub.client.settings
+        if settings.get("expert_enabled", False) and not re.fullmatch(r"[0-9a-fA-F]{32}", settings.get("expert_key", "")):
+            raise ValueError("GRYFEXPERT requires a 32-character hexadecimal pairing key")
+        self.local_server = await asyncio.start_server(
+            lambda reader, writer: self.accept(reader, writer, local=True), "127.0.0.1", 0, limit=1102
+        )
         if not settings.get("expert_enabled", False):
             return
-        if not re.fullmatch(r"[0-9a-fA-F]{32}", settings.get("expert_key", "")):
-            raise ValueError("GRYFEXPERT requires a 32-character hexadecimal pairing key")
         self.server = await asyncio.start_server(
             self.accept, "0.0.0.0", settings.get("expert_port", 4212), limit=1102
         )
 
-    def accept(self, reader, writer):
+    def accept(self, reader, writer, local=False):
         # Bound unauthenticated connections as well as the active session.
         if self.stopping or len(self.tasks) >= 8:
             writer.close()
             return
-        task = asyncio.create_task(self.session(reader, writer), name="gryfsmart-expert")
+        task = asyncio.create_task(self.session(reader, writer, local), name="gryfsmart-expert")
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
 
@@ -73,14 +79,16 @@ class ExpertBridge:
                 client.service_active = False
                 self.hub.changed()
 
-    async def session(self, reader, writer):
+    async def session(self, reader, writer, local=False):
         sender = None
         claimed = False
         client = self.hub.client
         settings = client.settings
         try:
             hello = await self.line(reader)
-            expected = f"GRYFHA/1 HELLO {settings['expert_key']} {settings.get('expert_id', 'HA-1')}"
+            key = self.local_key if local else settings["expert_key"]
+            identifier = "HA-LOCAL" if local else settings.get("expert_id", "HA-1")
+            expected = f"GRYFHA/1 HELLO {key} {identifier}"
             if not hmac.compare_digest(hello, expected):
                 await self.send(writer, "ERROR AUTH")
                 return
@@ -166,6 +174,9 @@ class ExpertBridge:
         if self.server:
             self.server.close()
             await self.server.wait_closed()
+        if self.local_server:
+            self.local_server.close()
+            await self.local_server.wait_closed()
         for task in tuple(self.tasks):
             task.cancel()
         await asyncio.gather(*self.tasks, return_exceptions=True)
