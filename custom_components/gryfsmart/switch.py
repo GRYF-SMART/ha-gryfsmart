@@ -5,6 +5,7 @@ from homeassistant.components.switch import SwitchEntity
 from homeassistant.helpers import entity_platform, service
 
 from .entity import GryfEntity
+from .legacy import legacy_entity_config
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -18,7 +19,9 @@ async def async_setup_entry(hass, entry, async_add_entities):
     async_add_entities(
         [GryfRelay(hub, module, channel)
          for module in hub.client.modules.values()
-         for channel in range(1, module.outputs + 1)]
+         for channel in range(1, module.outputs + 1)
+         if not legacy_entity_config(hub, module, "light", channel)
+         or legacy_entity_config(hub, module, "output", channel)]
         + [GryfFlag(hub, module, channel)
            for module in hub.client.modules.values() if module.flags
            for channel in range(1, 9)]

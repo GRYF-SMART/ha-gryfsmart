@@ -18,16 +18,29 @@ from .client import GryfClient, ServiceBusy
 from .commands import CATALOG
 from .const import DOMAIN, PLATFORMS
 from .firmware import FirmwareManager
+from .legacy import validate_legacy, validate_legacy_modules
 from .panel import register, unregister
 from .project_names import apply_labels
 from .protocol import ProtocolError
 from .system import sync_names
 
 _LOGGER = logging.getLogger(__name__)
-CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+def _legacy_schema(value):
+    try:
+        return validate_legacy(value)
+    except ValueError as error:
+        raise vol.Invalid(str(error)) from error
+
+
+CONFIG_SCHEMA = vol.Schema({vol.Optional(DOMAIN): _legacy_schema}, extra=vol.ALLOW_EXTRA)
 
 
 async def async_setup(hass, config):
+    if DOMAIN in config:
+        hass.async_create_task(hass.config_entries.flow.async_init(
+            DOMAIN, context={"source": "import"}, data=config[DOMAIN]
+        ))
+
     async def protocol_command(call):
         entry = hass.config_entries.async_get_entry(call.data["entry_id"])
         if entry is None or entry.domain != DOMAIN or not getattr(entry, "runtime_data", None):
@@ -105,9 +118,17 @@ class GryfHub:
             return
         await self.client.connect()
         await self.client.discover()
+        self.validate_legacy_channels()
         await self.refresh_names()
         await self.client.refresh()
         await self.bridge.start()
+
+    def validate_legacy_channels(self):
+        """Never silently drop configured channels during a YAML migration."""
+        try:
+            validate_legacy_modules(self.client.settings, self.client.modules)
+        except ValueError as error:
+            raise ProtocolError(str(error)) from error
 
     async def refresh_names(self):
         async with self.names_lock:

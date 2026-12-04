@@ -27,3 +27,22 @@ test('rule online controls route by entry/module/channel without editing draft',
  await page.evaluate(()=>{panel.busy=false;panel._hass.callService=()=>new Promise(resolve=>window.finish=resolve);live.update();});await page.getByRole('button',{name:'Włączone',exact:true}).click();assert.ok(await page.getByRole('button',{name:'■ Stop',exact:true}).isDisabled());await page.evaluate(()=>finish());
  }finally{await browser.close();}
 });
+
+test('migrated light relays use light services and preserve the rule draft',async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.GRYFSMART_CHROME||undefined});
+ try{
+  const page=await browser.newPage();await page.setContent('<main></main>');
+  const dir=path.join(__dirname,'../custom_components/gryfsmart/frontend');
+  await page.addScriptTag({content:fs.readFileSync(path.join(dir,'rule-live.js'),'utf8').replace('export class','class')+'\nwindow.RuleLive=RuleLive;'});
+  await page.evaluate(()=>{
+   window.calls=[];
+   window.panel={busy:false,el:()=>true,selected:()=>({entry:'legacy'}),notice:()=>{},draft:{enabled:0,actions:[0]},dirty:false,_hass:{connected:true,states:{'light.lampa_wc_parter':{state:'on'}},callService:async(...a)=>calls.push(a)}};
+   window.live=new RuleLive(panel);live.rows=[{entry:'other',module_id:3,channel:3,entity_id:'switch.other',kind:'relay'},{entry:'legacy',module_id:3,channel:3,entity_id:'light.lampa_wc_parter',kind:'relay',name:'lampa wc parter'}];
+   live.add(document.querySelector('main'),()=>3,'switch',()=>3);
+  });
+  await page.getByRole('button',{name:'Włączone',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>calls),[['light','toggle',{entity_id:'light.lampa_wc_parter'}]]);
+  assert.deepEqual(await page.evaluate(()=>panel.draft),{enabled:0,actions:[0]});
+  assert.equal(await page.evaluate(()=>panel.dirty),false);
+ }finally{await browser.close();}
+});

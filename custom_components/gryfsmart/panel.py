@@ -10,13 +10,14 @@ import voluptuous as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 
-from .const import VERSION
+from .const import BAUDRATE, DEFAULT_PORT, VERSION
 from .project_names import name_value, project_labels
 from .protocol import ProtocolError
 from .system import system_entities
 
 KEY = "gryfsmart_config_panel"
 PATH = "gryfsmart-config"
+EXPERT_PATH = "gryfexpert"
 
 
 async def register(hass, entry, hub):
@@ -29,6 +30,8 @@ async def register(hass, entry, hub):
             "visible": False,
             "lock": asyncio.Lock(),
             "names_lock": asyncio.Lock(),
+            "diagnostics_lock": asyncio.Lock(),
+            "diagnostics": {},
         },
     )
     async with state["lock"]:
@@ -61,15 +64,23 @@ async def register(hass, entry, hub):
             state["registered"] = True
         state["entries"][entry.entry_id] = (entry, hub)
         if not state["visible"]:
-            await panel_custom.async_register_panel(
-                hass,
-                frontend_url_path=PATH,
-                webcomponent_name="gryfsmart-config",
-                sidebar_title="GRYFSMART — Konfiguracja",
-                sidebar_icon="mdi:cog-transfer",
-                module_url=f"/gryfsmart-panel/panel.js?v={VERSION}",
-                require_admin=True,
-            )
+            registered = []
+            try:
+                for path, title in ((PATH, None), (EXPERT_PATH, "GRYFEXPERT")):
+                    await panel_custom.async_register_panel(
+                        hass,
+                        frontend_url_path=path,
+                        webcomponent_name="gryfsmart-config",
+                        sidebar_title=title,
+                        sidebar_icon="mdi:cog-transfer",
+                        module_url=f"/gryfsmart-panel/panel.js?v={VERSION}",
+                        require_admin=True,
+                    )
+                    registered.append(path)
+            except Exception:
+                for path in registered:
+                    frontend.async_remove_panel(hass, path)
+                raise
             state["visible"] = True
 
 
@@ -78,10 +89,75 @@ def unregister(hass, entry):
     if not state:
         return
     state["entries"].pop(entry.entry_id, None)
+    state["diagnostics"].pop(entry.entry_id, None)
     state["snapshots"] = {t: s for t, s in state["snapshots"].items() if s[1] != entry.entry_id}
     if not state["entries"] and state["visible"]:
         frontend.async_remove_panel(hass, PATH)
+        frontend.async_remove_panel(hass, EXPERT_PATH)
         state["visible"] = False
+
+
+def network_summary(entry_id, entry, hub, diagnostics=None):
+    """Use cached state only; opening GRYFEXPERT never starts a hardware query."""
+    client = hub.client
+    settings = client.settings
+    serial = settings["connection"] == "serial"
+    return {
+        "entry": entry_id,
+        "title": entry.title,
+        "connection": {
+            "transport": settings["connection"],
+            "target": settings["device"] if serial else f"{settings['host']}:{settings.get('port', DEFAULT_PORT)}",
+            "parameters": f"{BAUDRATE} · 8N1" if serial else "TCP",
+            "connected": client.connected,
+            "session": "recovery" if client.recovery_pending else "active" if client.service_active else "ready",
+        },
+        "diagnostics": diagnostics,
+        "modules": [
+            {
+                "id": m.id,
+                "model": m.model,
+                "firmware": m.firmware,
+                "online": bool(client.store.states.get(m.id) and client.store.states[m.id].online),
+                "inputs": m.inputs,
+                "outputs": m.outputs,
+                "shutters": m.shutters,
+                "pwm": m.pwm,
+                "temperature": bool(m.thermostats),
+                "editable": not (m.old or m.mini),
+                "old_shutter": m.old_shutter,
+                "remote_slots": m.remote_slots,
+                "flags": m.flags,
+                "schedule": m.stm and int(m.firmware) >= 4,
+            }
+            for m in client.modules.values()
+        ],
+    }
+
+
+async def check_connection(hub):
+    """Explicit read-only status check under the same gate as the service bridge."""
+    client = hub.client
+    if client.service_active or client.recovery_pending:
+        raise ProtocolError("Test jest niedostępny podczas sesji serwisowej lub odzyskiwania Flash")
+    async with asyncio.timeout(5):
+        await hub.wire_gate.acquire()
+    try:
+        if client.service_active or client.recovery_pending:
+            raise ProtocolError("Test jest niedostępny podczas sesji serwisowej lub odzyskiwania Flash")
+        if not client.connected:
+            raise ProtocolError("Brak połączenia z portem. Sprawdź ustawienia integracji GRYFSMART")
+        started = time.monotonic()
+        async with asyncio.timeout(120):
+            await client.refresh()
+        return {
+            "checked_at": time.time(),
+            "duration_ms": round((time.monotonic() - started) * 1000),
+            "responding": sum(bool(client.store.states.get(m.id) and client.store.states[m.id].online) for m in client.modules.values()),
+            "total": len(client.modules),
+        }
+    finally:
+        hub.wire_gate.release()
 
 
 @websocket_api.websocket_command({
@@ -114,7 +190,7 @@ async def firmware_command(hass, connection, message):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "gryfsmart/config",
-        vol.Required("action"): vol.In(["modules", "read", "save"]),
+        vol.Required("action"): vol.In(["modules", "diagnostics", "read", "save"]),
         vol.Optional("entry"): str,
         vol.Optional("module"): vol.All(int, vol.Range(min=1, max=35)),
         vol.Optional("rule"): vol.All(int, vol.Range(min=1, max=16)),
@@ -135,30 +211,20 @@ async def config_command(hass, connection, message):
         action = message["action"]
         if action == "modules":
             result = [
-                {
-                    "entry": entry_id,
-                    "title": entry.title,
-                    "modules": [
-                        {
-                            "id": m.id,
-                            "model": m.model,
-                            "firmware": m.firmware,
-                            "inputs": m.inputs,
-                            "outputs": m.outputs,
-                            "shutters": m.shutters,
-                            "pwm": m.pwm,
-                            "temperature": bool(m.thermostats),
-                            "editable": not (m.old or m.mini),
-                            "old_shutter": m.old_shutter,
-                            "remote_slots": m.remote_slots,
-                            "flags": m.flags,
-                            "schedule": m.stm and int(m.firmware) >= 4,
-                        }
-                        for m in hub.client.modules.values()
-                    ],
-                }
+                network_summary(entry_id, entry, hub, state["diagnostics"].get(entry_id))
                 for entry_id, (entry, hub) in state["entries"].items()
             ]
+        elif action == "diagnostics":
+            entry_id = message["entry"]
+            entry, hub = state["entries"][entry_id]
+            if state["diagnostics_lock"].locked():
+                raise ProtocolError("Test połączenia już trwa")
+            async with state["diagnostics_lock"]:
+                report = await check_connection(hub)
+                if state["entries"].get(entry_id) != (entry, hub):
+                    raise ProtocolError("Integracja została przeładowana; powtórz test")
+                state["diagnostics"][entry_id] = report
+                result = network_summary(entry_id, entry, hub, report)
         else:
             entry_id, address, number = message["entry"], message["module"], message["rule"]
             _, hub = state["entries"][entry_id]

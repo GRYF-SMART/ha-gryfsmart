@@ -1,11 +1,11 @@
 """Constants shared by the integration and the wire protocol."""
 
 DOMAIN = "gryfsmart"
-VERSION = "0.3.17"
+VERSION = "0.3.18"
 DEFAULT_PORT = 5000
 BAUDRATE = 115200
 TIMEOUT = 2.0
-PLATFORMS = ["binary_sensor", "switch", "cover", "sensor", "event", "climate", "button", "number"]
+PLATFORMS = ["binary_sensor", "switch", "light", "cover", "sensor", "event", "climate", "button", "number"]
 
 # inputs, relay outputs, shutters, temperature channels, minimum firmware
 PROFILES = {

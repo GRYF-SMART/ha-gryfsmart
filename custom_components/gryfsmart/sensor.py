@@ -10,6 +10,8 @@ from homeassistant.components.sensor import (
 from homeassistant.const import EntityCategory, UnitOfTemperature
 
 from .entity import GryfEntity
+from .legacy import legacy_entity_config
+from .legacy_sensor import GryfLegacyInputSensor
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -19,6 +21,11 @@ async def async_setup_entry(hass, entry, async_add_entities):
         entities.append(GryfFirmware(hub, module))
         entities.extend(
             GryfTemperature(hub, module, channel) for channel in range(1, module.temperatures + 1)
+        )
+        entities.extend(
+            GryfLegacyInputSensor(hub, module, channel, config)
+            for channel in range(1, module.inputs + 1)
+            if (config := legacy_entity_config(hub, module, "input", channel))
         )
     async_add_entities(entities)
 

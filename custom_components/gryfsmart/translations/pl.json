@@ -31,7 +31,8 @@
       "firmware_required": "Zaktualizuj firmware modułu: ETH ≥25, R0808 ≥25, R0806T ≥27, S0804 ≥27, OLD ≥4."
     },
     "abort": {
-      "already_configured": "To połączenie GRYFSMART zostało już dodane."
+      "already_configured": "To połączenie GRYFSMART zostało już dodane.",
+      "invalid_legacy": "Nie można zaimportować starej konfiguracji YAML GRYFSMART. Sprawdź port, module_count i listy kanałów."
     }
   },
   "options": {

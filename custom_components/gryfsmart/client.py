@@ -76,6 +76,7 @@ class GryfClient:
                             xonxoff=False,
                             rtscts=False,
                             dsrdtr=False,
+                            exclusive=True,
                         )
                         port.port = self.settings["device"]
                         port.dtr = port.rts = False

@@ -458,6 +458,88 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(flow["errors"]["base"], "cannot_connect")
         self.hass.config_entries.flow.async_abort(flow["flow_id"])
 
+    async def test_expert_panel_and_read_only_connection_check(self):
+        import asyncio
+        import inspect
+        from types import SimpleNamespace
+        from unittest.mock import patch
+
+        from custom_components.gryfsmart import panel
+
+        with patch.object(panel.panel_custom, "async_register_panel", wraps=panel.panel_custom.async_register_panel) as register:
+            flow = await self.hass.config_entries.flow.async_init("gryfsmart", context={"source": "user"})
+            flow = await self.hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "ethernet"})
+            flow = await self.hass.config_entries.flow.async_configure(
+                flow["flow_id"], {"host": self.settings["host"], "port": self.settings["port"]}
+            )
+            await self.hass.async_block_till_done()
+        entry = flow["result"]
+        registrations = {call.kwargs["frontend_url_path"]: call.kwargs for call in register.call_args_list}
+        self.assertEqual(set(registrations), {"gryfsmart-config", "gryfexpert"})
+        self.assertIsNone(registrations["gryfsmart-config"]["sidebar_title"])
+        self.assertEqual(registrations["gryfexpert"]["sidebar_title"], "GRYFEXPERT")
+        self.assertTrue(all(call["require_admin"] for call in registrations.values()))
+
+        results, errors = [], []
+        connection = SimpleNamespace(
+            user=SimpleNamespace(is_admin=True),
+            send_result=lambda _, value: results.append(value),
+            send_error=lambda _, code, text: errors.append((code, text)),
+        )
+        handler = inspect.unwrap(panel.config_command)
+        request = {"id": 990, "action": "diagnostics", "entry": entry.entry_id}
+        hub = entry.runtime_data
+        before = list(self.emulator.commands)
+        await handler(self.hass, connection, dict(request, action="modules"))
+        self.assertEqual(self.emulator.commands, before, "Opening the panel must use cached state")
+        self.assertTrue(results[-1][0]["connection"]["connected"])
+
+        # A check cannot overtake the bridge gate, even though its requests are read-only.
+        await hub.wire_gate.acquire()
+        task = asyncio.create_task(handler(self.hass, connection, request))
+        await asyncio.sleep(0.02)
+        self.assertEqual(self.emulator.commands, before)
+        self.assertFalse(task.done())
+        hub.wire_gate.release()
+        await task
+        self.assertEqual(errors, [])
+        self.assertGreater(results[-1]["diagnostics"]["checked_at"], 0)
+        self.assertEqual(sum(m["online"] for m in results[-1]["modules"]), 5)
+        checks = self.emulator.commands[len(before):]
+        self.assertTrue(checks)
+        self.assertTrue(all(command.startswith(("AT+Find=", "AT+Get", "AT+Read")) for command in checks), checks)
+
+        for field in ("service_active", "recovery_pending"):
+            setattr(hub.client, field, True)
+            before = list(self.emulator.commands)
+            await handler(self.hass, connection, request)
+            self.assertEqual(errors[-1][0], "configuration_error")
+            self.assertEqual(self.emulator.commands, before)
+            setattr(hub.client, field, False)
+
+        connection.user.is_admin = False
+        before = list(self.emulator.commands)
+        await handler(self.hass, connection, request)
+        self.assertEqual(errors[-1][0], "unauthorized")
+        self.assertEqual(self.emulator.commands, before)
+        connection.user.is_admin = True
+
+        # Missing one module is a partial result, never a successful cached status.
+        self.emulator.ignore = "AT+Find=2"
+        await handler(self.hass, connection, request)
+        self.assertEqual(sum(m["online"] for m in results[-1]["modules"]), 4)
+        self.assertFalse(next(m for m in results[-1]["modules"] if m["id"] == 2)["online"])
+        await hub.client.close()
+        before = list(self.emulator.commands)
+        await handler(self.hass, connection, request)
+        self.assertIn("Brak połączenia", errors[-1][1])
+        self.assertEqual(self.emulator.commands, before)
+
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+        self.assertNotIn("gryfexpert", self.hass.data["frontend_panels"])
+        self.assertNotIn("gryfsmart-config", self.hass.data["frontend_panels"])
+        self.assertNotIn(entry.entry_id, self.hass.data[panel.KEY]["diagnostics"])
+
 
 if __name__ == "__main__":
     unittest.main()

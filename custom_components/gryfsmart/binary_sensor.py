@@ -1,8 +1,9 @@
 """Contact inputs: on means electrically closed."""
 
-from homeassistant.components.binary_sensor import BinarySensorEntity
+from homeassistant.components.binary_sensor import BinarySensorDeviceClass, BinarySensorEntity
 
 from .entity import GryfEntity
+from .legacy import legacy_entity_config
 
 
 async def async_setup_entry(hass, entry, async_add_entities):
@@ -11,6 +12,8 @@ async def async_setup_entry(hass, entry, async_add_entities):
         GryfInput(hub, module, channel)
         for module in hub.client.modules.values()
         for channel in range(1, module.inputs + 1)
+        if not legacy_entity_config(hub, module, "input", channel)
+        or legacy_entity_config(hub, module, "binary_sensor", channel)
     )
 
 
@@ -20,11 +23,13 @@ class GryfInput(GryfEntity, BinarySensorEntity):
     def __init__(self, hub, module, channel):
         super().__init__(hub, module, f"input_{channel}", f"Wejście {channel}")
         self.channel = channel
+        if self._legacy_config:
+            self._attr_device_class = self._legacy_config.get("device_class", BinarySensorDeviceClass.OPENING)
 
     @property
     def is_on(self):
-        return (
-            bool(self.module_state.inputs[self.channel - 1])
-            if self.module_state.inputs is not None
-            else None
-        )
+        inputs = self.module_state.inputs
+        if inputs is None:
+            return None
+        value = bool(inputs[self.channel - 1])
+        return not value if self._legacy_config else value

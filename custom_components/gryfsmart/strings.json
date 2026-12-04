@@ -31,7 +31,8 @@
       "firmware_required": "Update module firmware: ETH ≥25, R0808 ≥25, R0806T ≥27, S0804 ≥27, OLD ≥4."
     },
     "abort": {
-      "already_configured": "This GRYFSMART connection is already configured."
+      "already_configured": "This GRYFSMART connection is already configured.",
+      "invalid_legacy": "Cannot import the old GRYFSMART YAML configuration. Check port, module_count and channel lists."
     }
   },
   "options": {

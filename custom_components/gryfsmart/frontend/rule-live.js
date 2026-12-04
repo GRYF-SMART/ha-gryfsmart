@@ -16,7 +16,7 @@ export class RuleLive {
     }
     parent.append(box);this.nodes.push(r);this.update();
   }
-  entity(r){return this.rows.find(e=>e.entry===this.panel.selected().entry&&e.module_id===r.module()&&e.entity_id.startsWith(r.domain+'.')&&e.channel===r.channel()&&e.kind!=="flag");}
+  entity(r){return this.rows.find(e=>e.entry===this.panel.selected().entry&&e.module_id===r.module()&&(e.entity_id.startsWith(r.domain+'.')||r.domain==='switch'&&e.entity_id.startsWith('light.'))&&e.channel===r.channel()&&e.kind!=="flag");}
   update(){
     if(!this.panel.el('module'))return;
     for(const r of this.nodes){
@@ -36,7 +36,7 @@ export class RuleLive {
     if(r.domain==='number'&&(!Number.isFinite(data.value)||data.value<0||data.value>100))return;
     this.pending=true;this.update();let timer;
     try{
-      await Promise.race([this.panel._hass.callService(r.domain,service,{entity_id:entity.entity_id,...data}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Brak potwierdzenia sterowania. Sprawdź stan przed ponowną próbą.')),15000);})]);
+      await Promise.race([this.panel._hass.callService(entity.entity_id.split('.')[0],service,{entity_id:entity.entity_id,...data}),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Brak potwierdzenia sterowania. Sprawdź stan przed ponowną próbą.')),15000);})]);
       this.panel.notice(`Sterowanie online: ${entity.name}. Reguła nie została zmieniona; stan aktualizuje raport modułu.`);
     }catch(e){this.panel.notice(e.message||String(e),true);}
     finally{clearTimeout(timer);this.pending=false;this.update();}

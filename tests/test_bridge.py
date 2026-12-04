@@ -2,6 +2,7 @@
 
 import asyncio
 import importlib
+import os
 import types
 import unittest
 from unittest.mock import patch
@@ -12,6 +13,28 @@ bridge = importlib.import_module(name + ".bridge")
 
 
 class BridgeTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(os.name == "posix", "POSIX serial advisory locking")
+    async def test_real_serial_exclusive_lock_and_reacquire(self):
+        import pty
+
+        master, slave = pty.openpty()
+        settings = {"connection": "serial", "device": os.ttyname(slave)}
+        first, second = client.GryfClient(settings), client.GryfClient(settings)
+        try:
+            await first.connect()
+            self.assertTrue(first.connected)
+            with self.assertRaises((client.ConnectionLost, OSError)):
+                await second.connect()
+            self.assertTrue(first.connected)
+            await first.close()
+            await second.connect()
+            self.assertTrue(second.connected)
+        finally:
+            await first.close()
+            await second.close()
+            os.close(slave)
+            os.close(master)
+
     async def asyncSetUp(self):
         self.emulator = Emulator()
         settings = await self.emulator.start()

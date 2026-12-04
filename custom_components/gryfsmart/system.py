@@ -5,10 +5,12 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, PLATFORMS
+from .legacy import KINDS
 from .names import label
 
 SECTIONS = {
     "switch": "Wyjścia",
+    "light": "Wyjścia",
     "cover": "Rolety",
     "number": "PWM",
     "binary_sensor": "Wejścia",
@@ -36,8 +38,19 @@ def module_entities(hass, entry, hub):
     prefixes = {
         f"{namespace}_{module.model}_{module.id}_": module for module in hub.client.modules.values()
     }
+    legacy = {}
+    for kind in KINDS:
+        domain = {"output": "switch", "input": "sensor"}.get(kind, kind)
+        key_kind = {"light": "relay", "output": "relay", "binary_sensor": "input"}.get(kind, kind)
+        for row in hub.client.settings.get("legacy", {}).get(kind, []):
+            address, channel = divmod(row["id"], 10)
+            if address in hub.client.modules:
+                legacy[(domain, row["name"])] = (hub.client.modules[address], f"{key_kind}_{channel}")
     for entity in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id):
         if entity.platform != DOMAIN or entity.domain not in PLATFORMS:
+            continue
+        if identity := legacy.get((entity.domain, entity.unique_id)):
+            yield entity, *identity
             continue
         for prefix, module in prefixes.items():
             if entity.unique_id.startswith(prefix):
@@ -50,6 +63,8 @@ def sync_names(hass, entry, hub):
     entities, devices = er.async_get(hass), dr.async_get(hass)
     updated_devices = set()
     for entity, module, key in module_entities(hass, entry, hub):
+        if not entity.device_id:
+            continue  # Raw YAML identities retain their original integration names.
         name = label(module, key, entity.original_name)
         if name != entity.original_name:
             entities.async_update_entity(entity.entity_id, original_name=name)
@@ -83,6 +98,8 @@ def system_entities(hass, entries, user):
             section = SECTIONS.get(entity.domain, "Diagnostyka")
             if key.startswith("temperature_"):
                 section = "Temperatury"
+            if key.startswith("input_"):
+                section = "Wejścia"
             if key.startswith("flag_"):
                 section = "Flagi"
             state = hass.states.get(entity.entity_id)
