@@ -111,7 +111,7 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         commands_before = list(self.emulator.commands)
         await overview(self.hass, connection, {"id": 899})
         self.assertIsNone(connection.error)
-        self.assertEqual(len(connection.result), len(entities))
+        self.assertEqual(len(connection.result), len([entity for entity in entities if entity.device_id]))
         self.assertEqual(
             {row["entity_id"].split(".")[0] for row in connection.result},
             {"switch", "cover", "number", "binary_sensor", "event", "climate", "sensor", "button"},
@@ -310,12 +310,22 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         reader, writer = await asyncio.open_connection("127.0.0.1", port)
         writer.write(("GRYFHA/1 HELLO " + "a" * 32 + " HA-TEST\r").encode())
         await hub.bridge.line(reader)
+        writer.write(b"CTRL 1 BEGIN 0,R0808,2\r")
+        self.assertEqual(await hub.bridge.line(reader), "CTRL 1 OK BEGIN")
         await self.hass.config_entries.async_unload(entry.entry_id)
         self.assertEqual(await asyncio.wait_for(reader.read(), 3), b"")
         writer.close()
         await writer.wait_closed()
         self.assertFalse(hub.client.connected)
         self.assertFalse(hub.wire_gate.locked())
+        before_restart = list(self.emulator.commands)
+        self.assertTrue(await self.hass.config_entries.async_setup(entry.entry_id))
+        await self.hass.async_block_till_done()
+        recovered = entry.runtime_data
+        self.assertTrue(recovered.client.recovery_pending)
+        self.assertEqual(recovered.bridge.flash.pending, "0,R0808,2")
+        self.assertEqual(len(recovered.client.modules), 5)
+        self.assertEqual(self.emulator.commands, before_restart)
 
     async def test_eeprom_names_and_stable_registry(self):
         from dataclasses import replace

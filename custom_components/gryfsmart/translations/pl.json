@@ -59,7 +59,7 @@
       },
       "expert": {
         "title": "GRYFEXPERT",
-        "description": "Włącz most, skopiuj identyfikator i klucz do GRYFEXPERT. Port domyślny 4212. Podczas sesji HA wstrzymuje sterowanie. Most obsługuje konfigurację modułów. Po rozłączeniu HA odczyta stany. Używaj w zaufanej sieci lokalnej, połączenie TCP nie jest szyfrowane.",
+        "description": "Włącz most, skopiuj identyfikator i klucz do GRYFEXPERT. Port domyślny 4212. HA wstrzymuje sterowanie podczas sesji. Konfiguracja i Flash R0806T/R0808/S0804/OLD przez bootloader CHAIN1. Przerwana aktualizacja pozostaje zablokowana do dokończenia zapisu, również po restarcie HA. Korzystaj z zaufanej sieci lokalnej lub VPN, TCP nie jest szyfrowane.",
         "data": {
           "expert_enabled": "Włącz most",
           "expert_port": "Port TCP",

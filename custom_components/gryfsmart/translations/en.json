@@ -59,7 +59,7 @@
       },
       "expert": {
         "title": "GRYFEXPERT",
-        "description": "Enable the bridge and copy its ID and key to GRYFEXPERT. Default port 4212. HA pauses control during configuration and refreshes states after disconnect. Use a trusted local network. TCP transport is unencrypted.",
+        "description": "Enable the bridge and copy its ID and key to GRYFEXPERT. Default port 4212. HA pauses control during the session. Configuration and CHAIN1 Flash updates support R0806T/R0808/S0804/OLD. An interrupted update keeps control blocked until recovery, including after HA restart. Use a trusted local network or VPN. TCP is unencrypted.",
         "data": {
           "expert_enabled": "Enable bridge",
           "expert_port": "Port TCP",

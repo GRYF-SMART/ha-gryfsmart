@@ -1,7 +1,7 @@
 """Authenticated, exclusive configuration sessions for GRYFEXPERT.
 
-GRYFHA/1 deliberately exposes application AT commands only. Firmware updates
-require a separate recovery protocol and are rejected before reaching the wire.
+GRYFHA/1 carries application commands and negotiated, durable CHAIN1 updates.
+Flash completion requires correlated bootloader and application replies.
 """
 
 import asyncio
@@ -10,20 +10,23 @@ import logging
 import re
 from contextlib import AsyncExitStack, asynccontextmanager, suppress
 
+from .flash import FlashInterlock
 from .protocol import ProtocolError
 
 _LOGGER = logging.getLogger(__name__)
 
 
 class ExpertBridge:
-    def __init__(self, hub):
+    def __init__(self, hub, store=None):
         self.hub = hub
+        self.flash = FlashInterlock(hub.client, store)
         self.server = None
         self.tasks = set()
         self.owner = None
         self.stopping = False
 
     async def start(self):
+        await self.flash.load()
         settings = self.hub.client.settings
         if not settings.get("expert_enabled", False):
             return
@@ -95,6 +98,7 @@ class ExpertBridge:
                     queue = asyncio.Queue(maxsize=256)
 
                     def receive(line):
+                        self.flash.observe(line)
                         try:
                             queue.put_nowait(line)
                         except asyncio.QueueFull:
@@ -119,10 +123,20 @@ class ExpertBridge:
                                 raise ProtocolError("Module connection lost")
                             await self.send(writer, "PONG")
                             continue
+                        control = re.fullmatch(r"CTRL ([0-9]{1,9}) (.+)", line)
+                        if control:
+                            try:
+                                reply = "OK " + await self.flash.control(control[2])
+                            except (OSError, ProtocolError) as error:
+                                _LOGGER.debug("Flash control rejected: %s", error)
+                                reply = "ERROR Flash verification or persistence failed"
+                            await self.send(writer, f"CTRL {control[1]} {reply}")
+                            self.hub.changed()
+                            continue
                         command = line[3:] if line.startswith("TX ") else ""
-                        if (len(command) > 199 or not re.fullmatch(r"AT\+[A-Za-z][A-Za-z0-9]*=.*", command)
-                                or re.match(r"AT\+(BOOT|CHAIN|FLASH)", command, re.IGNORECASE)):
+                        if len(command) > 199 or not re.fullmatch(r"AT\+[A-Za-z][A-Za-z0-9]*=.*", command):
                             raise ProtocolError("Unsupported configuration command")
+                        self.flash.validate(command)
                         if not client.connected:
                             raise ProtocolError("Module connection lost")
                         client.writer.write((command + "\r").encode("ascii"))
@@ -136,6 +150,7 @@ class ExpertBridge:
                     # fresh stream and reads a new state snapshot before polling.
                     await client.close()
                     client.service_receive = None
+                    self.flash.reset_session()
         except (OSError, TimeoutError, ValueError, ProtocolError,
                 asyncio.IncompleteReadError, asyncio.LimitOverrunError) as error:
             _LOGGER.debug("GRYFEXPERT session ended: %s", error)

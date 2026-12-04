@@ -35,9 +35,15 @@ class GryfExpertSession(SensorEntity):
 
     @property
     def native_value(self):
+        if self.hub.bridge.flash.pending:
+            return "flashing" if self.hub.bridge.flash.active else "recovery_required"
         if self.hub.client.service_active:
             return "active"
         return "ready" if self.hub.bridge.server else "disabled"
+
+    @property
+    def extra_state_attributes(self):
+        return {"pending_target": self.hub.bridge.flash.pending or None}
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()

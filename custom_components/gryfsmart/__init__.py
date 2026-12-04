@@ -72,7 +72,7 @@ class GryfHub:
         self.client = GryfClient(dict(entry.data) | dict(entry.options), self.changed, self.event)
         self.task = None
         self.wire_gate = asyncio.Lock()
-        self.bridge = ExpertBridge(self)
+        self.bridge = ExpertBridge(self, Store(hass, 1, f"gryfsmart_flash_{entry.entry_id}"))
         self.names_lock = asyncio.Lock()
         self.name_store = Store(hass, 1, f"gryfsmart_names_{entry.entry_id}")
         self.saved_names = {}
@@ -96,6 +96,11 @@ class GryfHub:
 
     async def start(self):
         self.saved_names = await self.name_store.async_load() or {}
+        await self.bridge.flash.load()
+        if self.bridge.flash.pending:
+            apply_labels(self.client.modules, self.saved_names)
+            await self.bridge.start()
+            return
         await self.client.connect()
         await self.client.discover()
         await self.refresh_names()
@@ -133,6 +138,8 @@ class GryfHub:
             while True:
                 await asyncio.sleep(1)
                 async with self.wire_gate:
+                    if self.client.recovery_pending:
+                        continue
                     try:
                         if not self.client.connected:
                             await self.client.connect()

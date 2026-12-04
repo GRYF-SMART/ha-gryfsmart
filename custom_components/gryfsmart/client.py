@@ -39,6 +39,7 @@ class GryfClient:
         self.pwm_tasks = {}
         self.closing = False
         self.service_active = False
+        self.recovery_pending = False
         self.service_receive = None
 
     @property
@@ -172,10 +173,10 @@ class GryfClient:
     async def request(self, command, predicate, *, timeout=TIMEOUT, mutation=False):
         if not command.startswith("AT+") or any(c in command for c in "\r\n") or len(command) > 199:
             raise ProtocolError("Invalid command")
-        if self.service_active:
+        if self.service_active or self.recovery_pending:
             raise ServiceBusy("Sesja serwisowa GRYFEXPERT jest aktywna")
         async with self.lock:
-            if self.service_active:
+            if self.service_active or self.recovery_pending:
                 raise ServiceBusy("Sesja serwisowa GRYFEXPERT jest aktywna")
             if not self.connected:
                 raise ConnectionLost("GRYFSMART disconnected")
