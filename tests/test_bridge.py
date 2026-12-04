@@ -4,6 +4,7 @@ import asyncio
 import importlib
 import types
 import unittest
+from unittest.mock import patch
 
 from .support import Emulator, client, name
 
@@ -106,3 +107,27 @@ class BridgeTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(ready.startswith("GRYFHA/1 READY "))
         writer.close()
         await self.released()
+
+    async def test_serial_transport_reopens_after_session(self):
+        import serial
+
+        await self.client.close()
+        url = f"socket://127.0.0.1:{self.client.settings['port']}"
+        self.client.settings.update(connection="serial", device=url)
+        opened = []
+
+        def virtual_serial(**settings):
+            port = serial.serial_for_url(url, do_not_open=True, **settings)
+            opened.append(port)
+            return port
+
+        with patch.object(serial, "Serial", virtual_serial):
+            await self.client.connect()
+            reader, writer, ready = await self.open()
+            self.assertTrue(ready.startswith("GRYFHA/1 READY "))
+            writer.write(b"TX AT+Find=0\r")
+            self.assertEqual(await bridge.ExpertBridge.line(reader), "RX AT+Find=1,25,ETH0606T")
+            writer.close()
+            await self.released()
+            self.assertEqual(len(opened), 3)
+            self.assertTrue(all(port.baudrate == 115200 and not port.dtr and not port.rts for port in opened))
