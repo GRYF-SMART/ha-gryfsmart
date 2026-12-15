@@ -10,7 +10,15 @@
 
 ## Konfiguracja modułów przez Home Assistant
 
-Integracja GRYFSMART 0.3.18 udostępnia natywny panel **GRYFEXPERT** w pasku bocznym Home Assistant, pod adresem `/gryfexpert`. Konfiguracja nazw i reguł, import nazw/grup projektu, diagnostyka połączenia i aktualizacja Flash działają w przeglądarce bez uruchamiania programu Windows. Pełny konfigurator Windows 0.5.94 może dodatkowo korzystać z mostu HA. Dotychczasowy adres `/gryfsmart-config` pozostaje zgodnym aliasem.
+Integracja GRYFSMART 0.3.19 udostępnia natywny panel **GRYFEXPERT** w pasku bocznym Home Assistant, pod adresem `/gryfexpert`, oraz projekty chmury GRYFSMART. Konfiguracja nazw i reguł, import nazw/grup projektu, diagnostyka połączenia i aktualizacja Flash działają w przeglądarce bez uruchamiania programu Windows. Pełny konfigurator Windows 0.5.94 może dodatkowo korzystać z mostu HA. Dotychczasowy adres `/gryfsmart-config` pozostaje zgodnym aliasem.
+
+### Projekty chmury GRYFSMART — od 0.3.19
+
+W **GRYFEXPERT → Nazwy z projektu i nazwy regulatorów → Projekt z chmury GRYFSMART** zaloguj się loginem lub e-mailem i hasłem do tego samego konta co w programie GRYFEXPERT. Pobierz listę projektów, wybierz projekt i bieżącą lub historyczną wersję, a następnie **Pobierz podgląd**. Po sprawdzeniu ID i modeli modułów oraz nazw i pomieszczeń wybierz **Importuj nazwy i pomieszczenia do HA**. Import zapisuje etykiety i grupy lokalnie w HA. Etykiety projektu mogą mieć do 100 znaków; nazwy w EEPROM urządzenia nadal mają limit 18 znaków.
+
+Edytor reguł projektu umożliwia zmianę reguł i dodanie ich w wolnych pozycjach. Jawny zapis do chmury tworzy nową wersję projektu dostępną także dla GRYFEXPERT. Sprawdzana rewizja blokuje nadpisanie zmian innej sesji; przy niepewnym wyniku ponów ten sam przygotowany zapis. Zapis wersji w chmurze jest osobny od zapisu konfiguracji do fizycznego modułu.
+
+Sesja chmury jest przypisana do administratora HA, trwa do 15 minut i pozostaje wyłącznie w pamięci backendu; hasło jest używane tylko do logowania. Panel nie obsługuje Google OAuth: użyj konta z loginem lub e-mailem i hasłem tej samej chmury. API korzysta z HTTPS pod stałym adresem `retusz.home.pl`. [Pełna instrukcja i postępowanie przy konflikcie wersji](https://github.com/GRYF-SMART/ha-gryfsmart/blob/main/CLOUD.md).
 
 ### Aktualizacja bezpośrednio w HA
 
@@ -49,7 +57,7 @@ W panelu **GRYFEXPERT → Połączenie** przycisk **Sprawdź połączenie (odczy
 Repozytorium integracji: **[GRYF-SMART/ha-gryfsmart](https://github.com/GRYF-SMART/ha-gryfsmart)**.
 
 1. Jako administrator otwórz **Ustawienia → Marketplace → Dodaj z linku** i podaj `https://github.com/GRYF-SMART/ha-gryfsmart`. W razie prośby połącz GitHub.
-2. Otwórz **GRYFSMART**, wybierz **0.3.18 lub nowszą** i kliknij **Zainstaluj**.
+2. Otwórz **GRYFSMART**, wybierz **0.3.19 lub nowszą** i kliknij **Zainstaluj**.
 3. Uruchom Home Assistant ponownie. Panel **GRYFEXPERT** pojawi się po uruchomieniu integracji.
 
 Marketplace zastępuje HACS od HA 2026.11. [Oficjalna dokumentacja](https://www.home-assistant.io/integrations/marketplace/).
