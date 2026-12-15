@@ -42,7 +42,7 @@ class ThermostatModeTests(unittest.IsolatedAsyncioTestCase):
         labels.apply_labels({2: module}, imported)
         self.assertEqual(module.names["thermostat_1"], "Podłoga")
         for field, value in [("Id", 3), ("Model", "R0808"), ("RegulatorNames", ["a"]),
-                             ("Name", "a" * 19), ("Name", "a\n")]:
+                             ("Name", "a" * 101), ("Name", "a\n")]:
             changed = {"Devices": [dict(project["Devices"][0]) | {field: value}]}
             with self.assertRaises(p.ProtocolError):
                 labels.project_labels(changed, {2: module})

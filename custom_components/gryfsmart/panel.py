@@ -10,6 +10,8 @@ import voluptuous as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 
+from .cloud import CloudError, CloudManager
+from .cloud_editor import CloudEditor
 from .const import BAUDRATE, DEFAULT_PORT, VERSION
 from .project_names import name_value, project_labels
 from .protocol import ProtocolError
@@ -35,6 +37,9 @@ async def register(hass, entry, hub):
         },
     )
     async with state["lock"]:
+        if "cloud" not in state:
+            state["cloud"] = CloudManager(hass)
+            state["cloud_editor"] = CloudEditor(state["cloud"])
         if not state["registered"]:
             await hass.http.async_register_static_paths(
                 [
@@ -61,6 +66,7 @@ async def register(hass, entry, hub):
             websocket_api.async_register_command(hass, refresh_names_command)
             websocket_api.async_register_command(hass, names_command)
             websocket_api.async_register_command(hass, firmware_command)
+            websocket_api.async_register_command(hass, cloud_command)
             state["registered"] = True
         state["entries"][entry.entry_id] = (entry, hub)
         if not state["visible"]:
@@ -89,12 +95,61 @@ def unregister(hass, entry):
     if not state:
         return
     state["entries"].pop(entry.entry_id, None)
+    state["cloud"].discard_entry(entry.entry_id)
+    state["cloud_editor"].discard_entry(entry.entry_id)
     state["diagnostics"].pop(entry.entry_id, None)
     state["snapshots"] = {t: s for t, s in state["snapshots"].items() if s[1] != entry.entry_id}
     if not state["entries"] and state["visible"]:
+        state["cloud"].clear()
+        state["cloud_editor"].clear()
         frontend.async_remove_panel(hass, PATH)
         frontend.async_remove_panel(hass, EXPERT_PATH)
         state["visible"] = False
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "gryfsmart/cloud",
+    vol.Required("action"): vol.In([
+        "status", "login", "logout", "projects", "versions", "preview", "import",
+        "rule_read", "rule_new", "rule_save",
+    ]),
+    vol.Optional("login"): vol.All(str, vol.Length(max=254)),
+    vol.Optional("password"): vol.All(str, vol.Length(max=1024)),
+    vol.Optional("project"): vol.All(str, vol.Length(max=36)),
+    vol.Optional("revision"): vol.All(int, vol.Range(min=1)),
+    vol.Optional("after"): vol.All(str, vol.Length(max=32)),
+    vol.Optional("before"): vol.All(int, vol.Range(min=1)),
+    vol.Optional("entry"): str,
+    vol.Optional("token"): vol.All(str, vol.Length(max=128)),
+    vol.Optional("edit_token"): vol.All(str, vol.Length(max=128)),
+    vol.Optional("module"): vol.All(int, vol.Range(min=1, max=35)),
+    vol.Optional("rule"): vol.All(int, vol.Range(min=1, max=16)),
+    vol.Optional("name"): vol.All(str, vol.Length(max=100)),
+    vol.Optional("configuration"): dict,
+})
+@websocket_api.async_response
+async def cloud_command(hass, connection, message):
+    if not connection.user.is_admin:
+        connection.send_error(message["id"], "unauthorized", "Chmura wymaga administratora HA")
+        return
+    state = hass.data.get(KEY)
+    if not state or not state["entries"]:
+        connection.send_error(message["id"], "not_ready", "Integracja nie jest gotowa")
+        return
+    try:
+        if message["action"].startswith("rule_"):
+            result = await state["cloud_editor"].handle(connection, message)
+        else:
+            if message["action"] in ("login", "logout"):
+                state["cloud_editor"].discard_user(connection.user.id)
+            result = await state["cloud"].handle(connection, message)
+        connection.send_result(message["id"], result)
+    except CloudError as error:
+        connection.send_error(message["id"], error.code, str(error))
+    except ProtocolError as error:
+        connection.send_error(message["id"], "cloud_rule_error", str(error))
+    except (KeyError, ValueError, TypeError, OSError, TimeoutError):
+        connection.send_error(message["id"], "cloud_invalid_request", "Nieprawidłowe żądanie chmury")
 
 
 def network_summary(entry_id, entry, hub, diagnostics=None):

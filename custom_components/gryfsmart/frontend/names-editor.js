@@ -1,6 +1,6 @@
 class GryfNamesEditor extends HTMLElement {
   constructor() { super(); this.attachShadow({mode:"open"}); }
-  set hass(value) { this._hass = value; if (this.isConnected && !this.started) this.start(); }
+  set hass(value) { this._hass = value; const cloud=this.shadowRoot.querySelector("gryfsmart-cloud-projects");if(cloud)cloud.hass=value;if (this.isConnected && !this.started) this.start(); }
   connectedCallback() { if (this._hass && !this.started) this.start(); }
   async api(action, data = {}) {
     let timer;
@@ -22,9 +22,11 @@ class GryfNamesEditor extends HTMLElement {
     <p class="hint">Import zapisuje w HA grupy pomieszczeń oraz nazwy modułów, wejść, wyjść, PWM, czujników i regulatorów. Sprawdza ID i model. Nie wysyła reguł ani poleceń do sprzętu. Nazwy zaimportowane lub zmienione tutaj mają pierwszeństwo przed EEPROM. Własne nazwy nadane w ustawieniach encji HA pozostają nadrzędne.</p>
     <label>Regulator <select class="regulator" aria-label="Regulator do nazwania"></select></label>
     <label>Nazwa panelu / regulatora <input class="name" maxlength="18" aria-label="Nazwa panelu / regulatora"></label>
-    <button class="rename">Zapisz nazwę w HA</button><p class="status" role="status"></p></section>`;
+    <button class="rename">Zapisz nazwę w HA</button><p class="status" role="status"></p><gryfsmart-cloud-projects></gryfsmart-cloud-projects></section>`;
     const q = s => this.shadowRoot.querySelector(s);
-    q(".network").onchange = () => this.regulators();
+    const cloud=q("gryfsmart-cloud-projects");cloud.hass=this._hass;
+    cloud.addEventListener("names-imported",()=>{void this.run(()=>this.load());});
+    q(".network").onchange = () => {this.regulators();cloud.entry=q(".network").value;};
     q(".regulator").onchange = () => this.selectedName();
     q(".refresh").onclick = () => this.run(() => this.load());
     q(".rename").onclick = () => this.run(async () => {
@@ -65,6 +67,7 @@ class GryfNamesEditor extends HTMLElement {
     select.replaceChildren();
     for(const n of this.networks) this.option(select,n.entry,n.title);
     if(this.networks.some(n=>n.entry===selected)) select.value=selected;
+    this.shadowRoot.querySelector("gryfsmart-cloud-projects").entry=select.value;
     this.regulators();this.status("Lista nazw gotowa.");
   }
   regulators() {

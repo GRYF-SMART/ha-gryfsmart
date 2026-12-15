@@ -9,6 +9,32 @@ project_labels = importlib.import_module(package_name + ".project_names").projec
 
 
 class ProjectGroupsTests(unittest.TestCase):
+    def test_project_labels_preserve_long_names_without_changing_eeprom_limit(self):
+        labels = importlib.import_module(package_name + ".project_names")
+        title = "Łazienka Sypialnia Główne"
+        project = {"devices": [{"id": 2, "model": "R0806T", "name": title,
+                                "outputNames": [title] * 6}]}
+        result = project_labels(project, {2: p.Module(2, "R0806T", "40")})
+        self.assertEqual(result["2"]["names"]["relay_1"], title)
+        self.assertEqual(result["2"]["names"]["module"], title)
+        with self.assertRaises(p.ProtocolError):
+            labels.name_value(title)
+        project["devices"][0]["name"] = "x" * 101
+        with self.assertRaises(p.ProtocolError):
+            project_labels(project, {2: p.Module(2, "R0806T", "40")})
+
+    def test_gateway_project_sensor_names_do_not_change_eeprom_slot_layout(self):
+        labels = importlib.import_module(package_name + ".project_names")
+        names = importlib.import_module(package_name + ".names")
+        module = p.Module(1, "ETH0606T", "40")
+        before_slots = names.keys(module)
+        titles = [f"Czujnik {n}" for n in range(1, 6)]
+        imported = project_labels({"devices": [{"id": 1, "model": "ETH0606T",
+                                                "temperatureNames": titles}]}, {1: module})
+        labels.apply_labels({1: module}, imported)
+        self.assertEqual(module.names["temperature_5"], "Czujnik 5")
+        self.assertEqual(names.keys(module), before_slots)
+
     def setUp(self):
         self.modules = {2: p.Module(2, "R0806T", "32"), 3: p.Module(3, "S0804", "32")}
         self.project = {"roomGroups": [{"id": "salon", "name": "Salon", "icon": "🛋️"}],

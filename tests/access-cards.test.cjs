@@ -34,9 +34,12 @@ test('door and gate states, actions, module selectors and offline handling', asy
     assert.equal(await page.locator('gryfsmart-door-card .contact span').textContent(),'Drzwi zamknięte');
     await page.evaluate(()=>{door.setConfig({...door.config,closed_state:'off'});});
     assert.equal(await page.locator('gryfsmart-door-card .contact span').textContent(),'Drzwi otwarte');
-    await page.locator('gryfsmart-gate-card button').click();
+    const disabledDuringPulse = await page.locator('gryfsmart-gate-card button').evaluate(button => {
+      button.click();
+      return button.disabled;
+    });
     assert.deepEqual(await page.evaluate(()=>calls.at(-1)),{domain:'gryfsmart',service:'pulse',data:{entity_id:'switch.gate',duration:0.1}});
-    assert(await page.locator('gryfsmart-gate-card button').isDisabled());
+    assert(disabledDuringPulse);
     await page.evaluate(()=>{hass.states['switch.gate'].state='on';gate.hass=hass;hass.states['switch.strike'].state='unavailable';hass.states['binary_sensor.contact'].state='unknown';door.hass=hass;});
     assert(await page.locator('gryfsmart-gate-card button').isDisabled());
     assert(await page.locator('gryfsmart-door-card button').isDisabled());

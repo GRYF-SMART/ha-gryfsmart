@@ -6,12 +6,12 @@ from .names import POLISH, keys
 from .protocol import ProtocolError
 
 
-def name_value(value):
+def name_value(value, max_length=18):
     if not isinstance(value, str):
         raise ProtocolError("Nazwa musi być tekstem")
     value = unicodedata.normalize("NFC", value)
-    if len(value) > 18 or any(not (32 <= ord(c) <= 126 or c in POLISH) for c in value):
-        raise ProtocolError("Nazwa: maks. 18 znaków, polskie litery i znaki ASCII")
+    if len(value) > max_length or any(not (32 <= ord(c) <= 126 or c in POLISH) for c in value):
+        raise ProtocolError(f"Nazwa: maks. {max_length} znaków, polskie litery i znaki ASCII")
     return value
 
 
@@ -55,18 +55,18 @@ def project_labels(project, modules):
             ("inputnames", "input", module.inputs),
             ("outputnames", "cover" if module.shutters else "relay", module.shutters or module.outputs),
             ("regulatornames", "thermostat", module.thermostats),
-            ("temperaturenames", "temperature", 2 if module.thermostats else 0),
+            ("temperaturenames", "temperature", module.temperatures),
         ):
             if field not in device:
                 continue  # Older project versions did not store optional labels.
             values = device[field]
             if not isinstance(values, list) or len(values) != count:
                 raise ProtocolError(f"ID {address}: nieprawidłowa liczba nazw {field}")
-            labels.update({f"{prefix}_{n}": name_value(v) for n, v in enumerate(values, 1)})
+            labels.update({f"{prefix}_{n}": name_value(v, 100) for n, v in enumerate(values, 1)})
         if "name" in device:
-            labels["module"] = name_value(device["name"])
+            labels["module"] = name_value(device["name"], 100)
         if module.pwm and "pwmname" in device:
-            labels["pwm"] = name_value(device["pwmname"])
+            labels["pwm"] = name_value(device["pwmname"], 100)
         result[str(address)] = {"model": module.model, "names": labels}
         if room_map is not None:
             groups = {}
@@ -95,5 +95,6 @@ def apply_labels(modules, settings):
     for address, module in modules.items():
         record = settings.get(str(address), {})
         if record.get("model") == module.model:
-            allowed = keys(module)
+            # Some sensor labels live only in projects, without EEPROM name slots.
+            allowed = set(keys(module)) | {f"temperature_{n}" for n in range(1, module.temperatures + 1)}
             module.names.update({k: v for k, v in record.get("names", {}).items() if k in allowed})
