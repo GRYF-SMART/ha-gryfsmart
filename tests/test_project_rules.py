@@ -47,6 +47,18 @@ class ProjectRulesTests(unittest.TestCase):
                                   "astro": {"latitudeE4": 1234}, "extension": {"keep": True}},
             })
 
+    def test_vacant_respects_names_disabled_actions_and_no_space(self):
+        self.rule(1, 1)["name"] = "Przyszła scena"
+        self.rule(1, 2)["events"][3] = 4
+        self.rule(1, 3)["localActions"][0] = 1
+        self.rule(1, 4)["pwm"]["rampTicks"] = 10
+        self.rule(1, 5)["future"] = True
+        self.assertEqual(mapper.first_vacant(self.project, self.modules, 1), 6)
+        for n in range(6, 17):
+            self.rule(1, n)["enabled"] = True
+        with self.assertRaisesRegex(protocol.ProtocolError, "Brak wolnej"):
+            mapper.first_vacant(self.project, self.modules, 1)
+
     def rule(self, module_id=1, number=1, project=None):
         return (project or self.project)["devices"][module_id - 1]["configuration"]["rules"][number - 1]
 

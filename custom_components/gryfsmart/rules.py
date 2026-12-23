@@ -29,6 +29,12 @@ def shutter_action(module, action, value):
     )
 
 
+def _validate_pwm(values):
+    action, percent, ramp = vector(values, 3, 0, 100)
+    if action > 5 or ramp > 50 or (action < 4 and percent):
+        raise ProtocolError("Nieprawidłowa akcja PWM lub rampa")
+
+
 def validate(module, number, rule, modules):
     integer(number, 1, 16)
     if module.old or module.mini:
@@ -55,6 +61,7 @@ def validate(module, number, rule, modules):
             "temperature",
             "flags",
             "schedule",
+            "led",
         }
     ):
         raise ProtocolError("Nieprawidłowa struktura reguły")
@@ -70,12 +77,16 @@ def validate(module, number, rule, modules):
     ):
         raise ProtocolError("Nieprawidłowa akcja lub parametr rolety dla tego modelu")
     if module.pwm:
-        vector(r["pwm"], 3, 0, 100)
-        a, percent, ramp = r["pwm"]
-        if a > 5 or ramp > 50 or (a < 4 and percent):
-            raise ProtocolError("Nieprawidłowa akcja PWM lub rampa")
+        _validate_pwm(r["pwm"])
     elif r["pwm"] is not None:
         raise ProtocolError("Moduł nie ma lokalnego PWM")
+    if module.led_channels:
+        if not isinstance(r.get("led"), list) or len(r["led"]) != module.led_channels:
+            raise ProtocolError("Reguła LED wymaga 12 kanałów PWM")
+        for action in r["led"]:
+            _validate_pwm(action)
+    elif "led" in r:
+        raise ProtocolError("Akcje LED wymagają modułu LED0812-STM")
     if module.thermostats:
         t = r["temperature"]
         if not isinstance(t, list) or len(t) != 7:
@@ -95,14 +106,14 @@ def validate(module, number, rule, modules):
         if not isinstance(slot, dict) or set(slot) != {"target", "type", "data"}:
             raise ProtocolError("Nieprawidłowy slot")
         target, kind, data = slot["target"], slot["type"], slot["data"]
-        integer(kind, 0, 5 if module.old_shutter else 6)
-        vector(data, [0, 8, 6, 8, 3, 4, 8][kind], 0, 255)
+        integer(kind, 0, 7 if module.led_channels else 5 if module.old_shutter else 6)
+        vector(data, [0, 8, 6, 8, 3, 4, 8, 4][kind], 0, 255)
         if not kind:
             if target != 0:
                 raise ProtocolError("Pusty slot ma mieć ID 0")
             continue
         integer(target, 1, 35)
-        if target == module.id and (kind < 5 or module.shutters):
+        if target == module.id and (kind < 5 or module.shutters or module.led_channels):
             raise ProtocolError("Do własnego modułu użyj akcji lokalnej")
         peer = modules.get(target)
         if kind == 1:
@@ -123,12 +134,16 @@ def validate(module, number, rule, modules):
                 or (peer and not peer.pwm)
             ):
                 raise ProtocolError("Nieprawidłowe sterowanie PWM")
+        elif kind == 7:
+            if not peer or not peer.led_channels or not 1 <= data[0] <= peer.led_channels:
+                raise ProtocolError("Cel musi być innym modułem LED, kanał 1-12")
+            _validate_pwm(data[1:])
         elif kind == 6:
 
             def supported(m, mode=data[1]):
                 return m and m.timed(mode)
 
-            if not supported(module) or not supported(peer):
+            if not (module.led_channels or supported(module)) or not supported(peer):
                 raise ProtocolError(
                     "Włącz po czasie wymaga R0806T FW35 w module reguły i celu"
                     if data[1] == 3
@@ -169,7 +184,7 @@ def validate(module, number, rule, modules):
             or (peer and peer.shutters)
         ):
             raise ProtocolError("Nieprawidłowy impuls czasowy")
-        key = target, kind == 4
+        key = (target, kind, data[0]) if kind == 7 else (target, kind == 4)
         if key in targets:
             raise ProtocolError("Powtórzony cel slotu; połącz akcje w jednym slocie")
         targets.add(key)
@@ -198,20 +213,36 @@ def validate(module, number, rule, modules):
     return r
 
 
+def vacant(rule):
+    """Only a validated, unused slot may be offered for a new input."""
+    return (
+        not rule["enabled"]
+        and not any(rule["events"] + rule["actions"] + rule["positions"])
+        and not any(slot["type"] or slot["target"] or any(slot["data"]) for slot in rule["slots"])
+        and not any(rule["pwm"] or [])
+        and not any(any(row) for row in rule.get("led", []))
+        and not any(rule.get("flags", []))
+        and rule["temperature"] in (None, [0, 0, 1, 1, 220, 5, 20])
+        and rule.get("schedule") in (None, [0] * 9 + [720])
+    )
+
+
 def rule_command(module, number, r, enabled=None):
     values = [module.id, number, r["enabled"] if enabled is None else enabled, *r["events"]]
     for action, position in zip(r["actions"], r["positions"], strict=True):
         values.append(action)
         if module.shutters:
             values.append(position)
+    if module.led_channels:
+        values.extend([0] * 8)
     return csv("Rule", *values)
 
 
-def write_plan(module, number, r):
+def write_plan(module, number, r, baseline=None):
     commands = [rule_command(module, number, r, 0), csv("RuleRemote", module.id, number, 0, 0, 0)]
     for index, slot in enumerate(r["slots"], 1):
         kind, target, data = slot["type"], slot["target"], slot["data"]
-        if kind == 5:
+        if kind == 5 and not module.led_channels:
             commands.append(
                 "AT+RulePulse="
                 + ",".join(
@@ -231,6 +262,8 @@ def write_plan(module, number, r):
             )
         elif kind:
             commands.append(csv("RuleRemote", module.id, number, index, target, kind, *data))
+    if module.led_channels:
+        commands.append(csv("RulePWM", module.id, number, 0, *(v for row in r["led"] for v in row)))
     if module.pwm:
         commands.append(csv("RulePWM", module.id, number, *r["pwm"]))
     if module.thermostats:
@@ -240,6 +273,16 @@ def write_plan(module, number, r):
     if "schedule" in r:
         commands.append(csv("RuleTime", module.id, number, *r["schedule"]))
     commands.append(rule_command(module, number, r))
+    if baseline is not None:
+        sections = {"RuleRemote": "slots", "RulePulse": "slots",
+                    "RulePWM": "led" if module.led_channels else "pwm",
+                    "RuleTemp": "temperature", "RuleFlags": "flags", "RuleTime": "schedule"}
+
+        def changed(command):
+            key = sections.get(command[3:].split("=")[0])
+            return key is None or r.get(key) != baseline.get(key)
+
+        commands = [command for command in commands if changed(command)]
     return commands
 
 
@@ -253,11 +296,15 @@ async def read_rule(client, module, number):
         line = await client.request(
             csv("Get" + name, module.id, number, *args), lambda s: s.startswith(prefix)
         )
-        values = checked(line.split("=", 1)[1])
+        values = checked(line.split("=", 1)[1], limit=40 if name == "RulePWM" and module.led_channels else 24)
         return values[2:]
 
     values = await get("Rule")
     count = module.shutters or module.outputs
+    if module.led_channels:
+        if values[1 + module.inputs:] != [0] * 8:
+            raise ProtocolError("Nieprawidłowe pola zarezerwowane Rule LED")
+        values = values[:1 + module.inputs]
     if len(values) != 1 + module.inputs + count * (2 if module.shutters else 1):
         raise ProtocolError("Nieprawidłowa odpowiedź Rule")
     local = values[1 + module.inputs :]
@@ -275,6 +322,11 @@ async def read_rule(client, module, number):
         if len(v) < 3 or v[0] != index:
             raise ProtocolError("Nieprawidłowa odpowiedź slotu")
         result["slots"].append({"target": v[1], "type": v[2], "data": v[3:]})
+    if module.led_channels:
+        pwm = await get("RulePWM", 0)
+        if len(pwm) != 1 + 3 * module.led_channels or pwm[0] != 0:
+            raise ProtocolError("Niepełna odpowiedź RulePWM LED")
+        result["led"] = [pwm[i:i+3] for i in range(1, len(pwm), 3)]
     if module.pwm:
         result["pwm"] = await get("RulePWM")
     if module.thermostats:

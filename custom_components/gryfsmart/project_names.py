@@ -51,9 +51,11 @@ def project_labels(project, modules):
         if device.get("model") != module.model:
             raise ProtocolError(f"ID {address}: model z projektu nie pasuje do instalacji")
         labels = {}
+        output_type = "led" if module.led_channels else "cover" if module.shutters else "relay"
+        channels = module.led_channels or module.shutters or module.outputs
         for field, prefix, count in (
             ("inputnames", "input", module.inputs),
-            ("outputnames", "cover" if module.shutters else "relay", module.shutters or module.outputs),
+            ("outputnames", output_type, channels),
             ("regulatornames", "thermostat", module.thermostats),
             ("temperaturenames", "temperature", module.temperatures),
         ):
@@ -72,7 +74,7 @@ def project_labels(project, modules):
             groups = {}
             for field, prefix, count in (
                 ("inputgroups", "input", module.inputs),
-                ("outputgroups", "cover" if module.shutters else "relay", module.shutters or module.outputs),
+                ("outputgroups", output_type, channels),
                 ("thermostatgroups", "thermostat", module.thermostats),
             ):
                 assignments = device.get(field) or {}

@@ -10,11 +10,15 @@ import voluptuous as vol
 from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 
+from . import audit, project_rules, rules
 from .cloud import CloudError, CloudManager
 from .cloud_editor import CloudEditor
+from .commands import CATALOG
 from .const import BAUDRATE, DEFAULT_PORT, VERSION
+from .polling import status
 from .project_names import name_value, project_labels
 from .protocol import ProtocolError
+from .service_tools import service
 from .system import system_entities
 
 KEY = "gryfsmart_config_panel"
@@ -160,6 +164,8 @@ def network_summary(entry_id, entry, hub, diagnostics=None):
     return {
         "entry": entry_id,
         "title": entry.title,
+        "version": VERSION,
+        "error_history": True,
         "connection": {
             "transport": settings["connection"],
             "target": settings["device"] if serial else f"{settings['host']}:{settings.get('port', DEFAULT_PORT)}",
@@ -173,11 +179,15 @@ def network_summary(entry_id, entry, hub, diagnostics=None):
                 "id": m.id,
                 "model": m.model,
                 "firmware": m.firmware,
+                "health": status(client, m),
+                "service_supported": (m.model in CATALOG["commands"]["RST"]["models"]
+                                      and int(m.firmware) >= CATALOG["current_firmware"][m.model]),
                 "online": bool(client.store.states.get(m.id) and client.store.states[m.id].online),
                 "inputs": m.inputs,
                 "outputs": m.outputs,
                 "shutters": m.shutters,
                 "pwm": m.pwm,
+                "led_channels": m.led_channels,
                 "temperature": bool(m.thermostats),
                 "editable": not (m.old or m.mini),
                 "old_shutter": m.old_shutter,
@@ -245,7 +255,14 @@ async def firmware_command(hass, connection, message):
 @websocket_api.websocket_command(
     {
         vol.Required("type"): "gryfsmart/config",
-        vol.Required("action"): vol.In(["modules", "diagnostics", "read", "save"]),
+        vol.Required("action"): vol.In(["modules", "diagnostics", "read", "save", "service", "audit",
+                                         "inputs", "errors", "cloud_free", "read_free"]),
+        vol.Optional("cursor"): vol.All(int, vol.Range(min=0)),
+        vol.Optional("epoch"): str,
+        vol.Optional("mode"): vol.In(["start", "stop", "report", "scan", "summary", "details", "compare"]),
+        vol.Optional("project"): dict,
+        vol.Optional("operation"): vol.In(["module", "position", "outputs", "pwm", "history", "restart"]),
+        vol.Optional("confirmed"): bool,
         vol.Optional("entry"): str,
         vol.Optional("module"): vol.All(int, vol.Range(min=1, max=35)),
         vol.Optional("rule"): vol.All(int, vol.Range(min=1, max=16)),
@@ -269,17 +286,49 @@ async def config_command(hass, connection, message):
                 network_summary(entry_id, entry, hub, state["diagnostics"].get(entry_id))
                 for entry_id, (entry, hub) in state["entries"].items()
             ]
-        elif action == "diagnostics":
+        elif action in ("inputs", "errors", "cloud_free"):
+            entry_id = message["entry"]
+            _, hub = state["entries"][entry_id]
+            client = hub.client
+            if action == "inputs":
+                if not client.connected or client.service_active or client.recovery_pending:
+                    raise ProtocolError("Nasłuch niedostępny. Sprawdź połączenie i sesję serwisową.")
+                result = client.monitor.input_changes(message.get("epoch"), message.get("cursor"))
+            elif action == "errors":
+                result = {"errors": list(client.monitor.failures)}
+            else:
+                prepared = state["cloud"].get_prepared(connection.user.id, entry_id, message["token"])
+                if prepared.hub is not hub:
+                    raise ProtocolError("Otwórz projekt dla tej instalacji")
+                result = {"rule": project_rules.first_vacant(prepared.project, client.modules, message["module"])}
+        elif action == "audit":
+            entry_id = message["entry"]
+            _, hub = state["entries"][entry_id]
+            project = message.get("project")
+            if message["mode"] == "compare" and message.get("token"):
+                prepared = state["cloud"].get_prepared(connection.user.id, entry_id, message["token"])
+                if prepared.hub is not hub:
+                    raise ProtocolError("Wybierz projekt dla tej instalacji")
+                project = prepared.project
+            result = audit.operation(hub, message["mode"], message.get("module"), project)
+        elif action in ("diagnostics", "service"):
             entry_id = message["entry"]
             entry, hub = state["entries"][entry_id]
             if state["diagnostics_lock"].locked():
                 raise ProtocolError("Test połączenia już trwa")
             async with state["diagnostics_lock"]:
-                report = await check_connection(hub)
+                if action == "service":
+                    note = await service(hub, message["module"], message["operation"], message.get("confirmed", False))
+                    report = state["diagnostics"].get(entry_id)
+                else:
+                    report = await check_connection(hub)
                 if state["entries"].get(entry_id) != (entry, hub):
                     raise ProtocolError("Integracja została przeładowana; powtórz test")
-                state["diagnostics"][entry_id] = report
+                if action == "diagnostics":
+                    state["diagnostics"][entry_id] = report
                 result = network_summary(entry_id, entry, hub, report)
+                if action == "service":
+                    result["note"] = note
         else:
             entry_id, address, number = message["entry"], message["module"], message["rule"]
             _, hub = state["entries"][entry_id]
@@ -288,8 +337,13 @@ async def config_command(hass, connection, message):
             for token in list(snapshots):
                 if now - snapshots[token][0] > 600:
                     snapshots.pop(token)
-            if action == "read":
+            if action in ("read", "read_free"):
                 rule = await hub.client.read_rule(address, number)
+                if state["entries"].get(entry_id, (None, None))[1] is not hub:
+                    raise ProtocolError("Instalacja została przeładowana. Powtórz odczyt.")
+                if action == "read_free" and not rules.vacant(rule):
+                    connection.send_result(message["id"], {"occupied": True})
+                    return
                 # Each admin may keep one bounded snapshot per module/rule.
                 for token, snapshot in list(snapshots.items()):
                     if snapshot[1:5] == (entry_id, address, number, connection.user.id):
@@ -307,6 +361,9 @@ async def config_command(hass, connection, message):
                     hub,
                 )
                 result = {"configuration": rule, "token": token}
+                if hasattr(hub, "rule_store"):
+                    backups = await hub.rule_store.async_load() or {}
+                    result["backup"] = backups.get(f"{hub.client.modules[address].model}:{address}:{number}")
             else:
                 snapshot = snapshots.pop(message["token"], None)
                 if (
@@ -321,8 +378,8 @@ async def config_command(hass, connection, message):
                     )
                 }
         connection.send_result(message["id"], result)
-    except (KeyError, ValueError, ProtocolError, OSError, TimeoutError) as error:
-        connection.send_error(message["id"], "configuration_error", str(error))
+    except (CloudError, TypeError, KeyError, ValueError, ProtocolError, OSError, TimeoutError) as error:
+        connection.send_error(message["id"], "configuration_error", str(error) or "Przekroczono czas oczekiwania na odpowiedź")
 
 
 @websocket_api.websocket_command({vol.Required("type"): "gryfsmart/system_entities"})

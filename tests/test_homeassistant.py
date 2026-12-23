@@ -51,6 +51,56 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         await self.hass.async_stop()
         self.folder.cleanup()
 
+    async def test_led0812_entities(self):
+        from homeassistant.helpers import entity_registry as er
+
+        from .test_led0812 import LedEmulator
+
+        await self.emulator.stop()
+        self.emulator = LedEmulator()
+        self.settings = await self.emulator.start()
+        flow = await self.hass.config_entries.flow.async_init("gryfsmart", context={"source": "user"})
+        flow = await self.hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "ethernet"})
+        flow = await self.hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"host": self.settings["host"], "port": self.settings["port"]}
+        )
+        await self.hass.async_block_till_done()
+        entry = flow["result"]
+        registry = er.async_entries_for_config_entry(er.async_get(self.hass), entry.entry_id)
+        rows = [e for e in registry if "_LED0812-STM_6_" in e.unique_id]
+        self.assertEqual(sum(e.domain == "binary_sensor" for e in rows), 8)
+        self.assertEqual(sum(e.domain == "event" for e in rows), 8)
+        self.assertFalse(any(e.domain in ("switch", "number", "climate") for e in rows))
+        self.assertEqual(sum(e.domain == "light" and not e.disabled_by for e in rows), 12)
+        self.assertEqual(sum(e.domain == "light" and bool(e.disabled_by) for e in rows), 7)
+        lamp = next(e.entity_id for e in rows if e.unique_id.endswith("_led_12"))
+        await self.hass.services.async_call(
+            "light", "turn_on", {"entity_id": lamp, "brightness": 128, "transition": 2}, blocking=True
+        )
+        self.assertEqual(self.hass.states.get(lamp).state, "on")
+        self.assertEqual(self.hass.states.get(lamp).attributes["percent"], 50)
+        self.assertIn("AT+PWM=6,12,4,50,20,92", self.emulator.commands)
+        await self.hass.services.async_call("light", "turn_off", {"entity_id": lamp}, blocking=True)
+        self.assertEqual(self.hass.states.get(lamp).state, "off")
+        await self.hass.services.async_call("light", "turn_on", {"entity_id": lamp}, blocking=True)
+        self.assertEqual(self.emulator.levels[11], 50)
+
+        from custom_components.gryfsmart.light import GryfMix
+
+        hub = entry.runtime_data
+        led = hub.client.modules[6]
+        rgbw = GryfMix(hub, led, 1, 4)
+        await rgbw.async_turn_on(rgbw_color=(255, 0, 0, 128), brightness=204)
+        self.assertEqual(self.emulator.levels[:4], [80, 0, 0, 40])
+        self.assertEqual(rgbw.rgbw_color, (255, 0, 0, 128))
+        cct = GryfMix(hub, led, 11, 2)
+        await cct.async_turn_on(color_temp_kelvin=5550, brightness=204)
+        self.assertEqual(self.emulator.levels[-2:], [60, 20])
+        self.assertEqual(cct.color_temp_kelvin, 5550)
+        await cct.async_turn_off()
+        await cct.async_turn_on()
+        self.assertEqual(self.emulator.levels[-2:], [60, 20])
+
     async def test_config_flow_entities_events_and_controls(self):
         from homeassistant.data_entry_flow import FlowResultType
         from homeassistant.helpers import entity_registry as er
@@ -79,7 +129,7 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
             ("cover", 4),
             ("event", 38),
             ("climate", 4),
-            ("sensor", 15),
+            ("sensor", 20),
             ("button", 5),
             ("number", 1),
         ]:
@@ -503,6 +553,11 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         before = list(self.emulator.commands)
         await handler(self.hass, connection, dict(request, action="modules"))
         self.assertEqual(self.emulator.commands, before, "Opening the panel must use cached state")
+        await handler(self.hass, connection, dict(request, action="inputs"))
+        self.assertEqual(results.pop()["events"], [])
+        await handler(self.hass, connection, dict(request, action="errors"))
+        self.assertIsInstance(results.pop()["errors"], list)
+        self.assertEqual(self.emulator.commands, before, "Input cursor and history must be passive")
         self.assertTrue(results[-1][0]["connection"]["connected"])
 
         # A check cannot overtake the bridge gate, even though its requests are read-only.
@@ -535,11 +590,14 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.emulator.commands, before)
         connection.user.is_admin = True
 
-        # Missing one module is a partial result, never a successful cached status.
+        # Missing identity alone must not hide fresh, validated readings.
         self.emulator.ignore = "AT+Find=2"
         await handler(self.hass, connection, request)
-        self.assertEqual(sum(m["online"] for m in results[-1]["modules"]), 4)
-        self.assertFalse(next(m for m in results[-1]["modules"] if m["id"] == 2)["online"])
+        row = next(m for m in results[-1]["modules"] if m["id"] == 2)
+        self.assertTrue(row["online"])
+        self.assertEqual(row["health"]["groups"]["identity"], "missing")
+        self.assertEqual(row["health"]["groups"]["outputs"], "ok")
+        self.assertIn("AT+Find=2", row["health"]["missing"])
         await hub.client.close()
         before = list(self.emulator.commands)
         await handler(self.hass, connection, request)

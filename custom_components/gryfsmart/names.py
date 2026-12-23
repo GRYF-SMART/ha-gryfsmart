@@ -23,6 +23,7 @@ def keys(module):
         ]
         + [f"thermostat_{n}" for n in range(1, module.thermostats + 1)]
         + [f"temperature_{n}" for n in range(1, (2 if module.thermostats else 0) + 1)]
+        + [f"led_{n}" for n in range(1, module.led_channels + 1)]
         + (["pwm"] if module.pwm else [])
     )
 

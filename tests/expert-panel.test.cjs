@@ -31,6 +31,10 @@ test("GRYFEXPERT in HA reports the shared port and checks it without a write", a
       document.querySelector("main").append(panel);
       panel.hass = {callWS:async message => {
         calls.push(message);
+        if (message.action === "audit") return {running:false,modules:{1:{
+          model:"R0806T",firmware:"43",at:12345,read:16,find:false,Discovery:true,Info:true,reset:[],
+          enabled:[1,3],keys:8,covers:0,missing:["identity"],errors:[],warnings:["slot bez akcji"]
+        }}};
         if (message.type === "gryfsmart/config" && message.action === "modules") return [structuredClone(net)];
         if (message.type === "gryfsmart/config" && message.action === "diagnostics") {
           if (failCheck) throw new Error("Połączenie zostało zerwane");
@@ -38,6 +42,8 @@ test("GRYFEXPERT in HA reports the shared port and checks it without a write", a
           net.diagnostics = {checked_at:Date.now()/1000,duration_ms:45,responding:1,total:2};
           return structuredClone(net);
         }
+        if (message.type === "gryfsmart/config" && message.action === "service")
+          return {...structuredClone(net),note:"Odpowiedź ID "+message.module};
         if (message.type === "gryfsmart/firmware") return {state:"idle",progress:0,message:"Wybierz moduł",busy:false,pending:"",prepared:false};
         return [];
       }};
@@ -67,6 +73,38 @@ test("GRYFEXPERT in HA reports the shared port and checks it without a write", a
     await panel.locator(".connection-state").filter({hasText:"Niedokończona aktualizacja Flash"}).waitFor();
     assert.equal(await check.isDisabled(),true);
     assert(await panel.evaluate(element => element.scrollWidth <= document.documentElement.clientWidth));
+    await page.evaluate(async () => {
+      net.version="0.3.22";
+      net.connection.session="ready";
+      net.modules[0].pwm=true;
+      net.modules[0].service_supported=true;
+      net.modules[0].health={position:1,received:12345,ms:17,errors:3,missing:["AT+Find=1"],
+        groups:{identity:"missing",outputs:"ok",pwm:"ok"},outputs:[1,0,0,0,0,1],pwm:37,
+        led:{},uart:{0:{tx:1,rx:0,at:12345}},history:[{BOOTS:"13",SW:"1",PLANNED:"1"}]};
+      await panel.load();
+    });
+    const details=panel.locator(".health-detail");
+    for(const message of ["TX 1","WY1 wł.","PWM 37%","AT+Find=1","planowany"])
+      assert((await details.textContent()).includes(message),message);
+    assert((await panel.locator(".connection-table").textContent()).includes("Częściowo"));
+    assert(await panel.evaluate(el=>el.scrollWidth <= document.documentElement.clientWidth));
+    await panel.getByText("Audyt reguł i monitor komunikacji").click();
+    await panel.getByRole("button",{name:"Pokaż wyniki"}).click();
+    await panel.getByText(/Reguły 16\/16/).waitFor();
+    assert((await panel.locator("pre").first().textContent()).includes("slot bez akcji"));
+    const serviceCalls=()=>page.evaluate(()=>calls.filter(m=>m.action==="service"));
+    const restart=panel.getByRole("button",{name:"Restartuj wybrany moduł"});
+    page.once("dialog", dialog=>dialog.dismiss());
+    await restart.click();
+    assert.deepEqual(await serviceCalls(),[]);
+    await panel.getByRole("button",{name:"Odczytaj adres po pozycji"}).click();
+    await panel.getByText("Odpowiedź ID 1",{exact:true}).waitFor();
+    page.once("dialog",dialog=>dialog.accept());
+    await restart.click();
+    assert.deepEqual((await serviceCalls()).map(m=>[m.operation,m.module,m.confirmed]),
+      [["position",1,false],["restart",1,true]]);
+    await page.evaluate(async()=>{net.connection.session="active";await panel.load();});
+    assert(await restart.isDisabled());
     assert.deepEqual(errors,[]);
   } finally { await browser.close(); }
 });

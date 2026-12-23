@@ -111,6 +111,7 @@ class GryfSmartTilesDialog extends HTMLElement {
     // No name override: HA applies current registry names, including subsequent edits.
     const tile = { type: "tile", entity: item.entity_id, tap_action: { action: "more-info" } };
     if (domain === "switch") tile.features = [{ type: "toggle" }];
+    if (domain === "light" && item.model === "LED0812-STM") tile.features = [{ type: "light-brightness" }];
     if (domain === "number") tile.features = [{ type: "numeric-input", style: "slider" }];
     if (domain === "cover") tile.features = [{ type: "cover-open-close" }];
     if (domain === "climate") tile.features = [{ type: "target-temperature" }];
@@ -149,7 +150,7 @@ class GryfSmartTilesDialog extends HTMLElement {
     let skipped = 0, count = 0;
     const hubs = new Set(items.map(item => item.entry));
     for (const item of items) {
-      if (!/^(switch|cover|number|binary_sensor|sensor|climate|event|button)\.[a-z0-9_]+$/.test(item.entity_id)) continue;
+      if (!/^(switch|light|cover|number|binary_sensor|sensor|climate|event|button)\.[a-z0-9_]+$/.test(item.entity_id)) continue;
       if (seen.has(item.entity_id)) continue;
       seen.add(item.entity_id);
       if (existing.has(item.entity_id)) { skipped++; continue; }

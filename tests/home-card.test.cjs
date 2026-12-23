@@ -40,6 +40,17 @@ test('home rooms: actual states, grouped actions, door, partial/unknown covers a
   await page.getByRole('checkbox',{name:'🚪 Hol',exact:true}).uncheck();assert.deepEqual(await page.evaluate(()=>selectedConfig.groups),['__none__']);
   await page.getByRole('checkbox',{name:'🛋️ Salon',exact:true}).check();assert.deepEqual(await page.evaluate(()=>selectedConfig.groups),['salon']);
   await page.getByRole('checkbox',{name:'Wszystkie pomieszczenia',exact:true}).check();assert.deepEqual(await page.evaluate(()=>selectedConfig.groups),[]);
+  await page.evaluate(()=>{
+    window.rows=card.rows=[{...rows[0],kind:'led',entity_id:'light.led',name:'LED 12'}];
+    hass.states['light.led']={state:'on',attributes:{percent:42}};
+    card.setConfig({...card.config,groups:[]});card.hass=hass;
+  });
+  const slider=page.getByRole('slider',{name:'LED 12 — poziom PWM'});
+  assert.equal(await slider.inputValue(),'42');
+  await slider.fill('82');
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['light','turn_on',{entity_id:'light.led',brightness_pct:82}]);
+  await slider.fill('0');
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['light','turn_off',{entity_id:'light.led'}]);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

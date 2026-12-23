@@ -44,6 +44,13 @@ test('room card: dynamic buttons, modules, confirmed states, errors, icons and m
   for(const width of [320,390,700]){await page.setViewportSize({width,height:800});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));}
   await page.setViewportSize({width:390,height:800});
   await page.screenshot({path:path.resolve(__dirname,'../../../build/ha-card-qa/room-card-0.3.9.png'),fullPage:true});
+  await page.evaluate(()=>{
+   hass.callService=async(...args)=>calls.push(args);
+   hass.states['light.led']={state:'off',attributes:{friendly_name:'LED'}};
+   card.setConfig({title:'Salon',buttons:[{entity:'light.led',name:'LED'}]});card.hass=hass;
+  });
+  await page.getByRole('button',{name:/LED/}).click();
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['light','toggle',{entity_id:'light.led'}]);
   assert.deepEqual(errors,[]);
  }finally{await browser.close();}
 });

@@ -63,6 +63,10 @@ class Module:
         return bool(self.thermostats and (self.stm or int(self.firmware) >= 32))
 
     @property
+    def led_channels(self):
+        return 12 if self.model == "LED0812-STM" else 0
+
+    @property
     def pwm(self):
         return self.model == "R0806T"
 
@@ -100,7 +104,7 @@ class Module:
 
     @property
     def flags(self):
-        return not (self.old or self.old_shutter or self.mini) and (
+        return not (self.old or self.old_shutter or self.mini or self.led_channels) and (
             self.stm or int(self.firmware) >= {"R0808": 34, "R0806T": 34, "S0804": 33, "ETH0606T": 33}[self.model]
         )
 
@@ -141,15 +145,15 @@ def csv(name, *values):
     return f"AT+{name}=" + ",".join(str(v) for v in (*values, sum(values)))
 
 
-def numbers(text):
+def numbers(text, *, limit=24):
     fields = text.split(",")
-    if len(fields) > 24 or any(not re.fullmatch(r"-?\d{1,6}", v) for v in fields):
+    if len(fields) > limit or any(not re.fullmatch(r"-?\d{1,6}", v) for v in fields):
         raise ProtocolError("Invalid numeric fields")
     return [int(v) for v in fields]
 
 
-def checked(text):
-    values = numbers(text)
+def checked(text, *, limit=24):
+    values = numbers(text, limit=limit)
     if len(values) < 3 or sum(values[:-1]) != values[-1]:
         raise ProtocolError("Invalid response checksum")
     return values[:-1]
@@ -214,9 +218,11 @@ class ModuleState:
     configs: dict[int, ThermostatConfig] = field(default_factory=dict)
     thermostats: dict[int, tuple] = field(default_factory=dict)
     flags: int | None = None
+    led: dict[int, tuple[int, int, int, int, int]] = field(default_factory=dict)
     pwm: tuple[int, int, int, int, int] | None = None
     last_seen: float = 0
     online: bool = False
+    mismatch: bool = False
 
 
 class StateStore:
@@ -255,6 +261,8 @@ class StateStore:
         if address not in self.modules:
             return None
         module, state = self.modules[address], self.states[address]
+        if state.mismatch:
+            return None
         events, details = [], []
         if prefix in ("I", "O", "o"):
             count = module.inputs if prefix == "I" else module.outputs
@@ -308,6 +316,16 @@ class StateStore:
             if not module.flags or len(values) != 2 or not 0 <= values[1] <= 255:
                 return None
             state.flags = values[1]
+        elif prefix == "PWM" and module.led_channels:
+            if (
+                len(values) != 7
+                or not 1 <= values[1] <= module.led_channels
+                or any(not 0 <= value <= 100 for value in values[2:5])
+                or values[5] not in (0, 1)
+                or not 1 <= values[6] <= 65535
+            ):
+                return None
+            state.led[values[1]] = tuple(values[2:])
         elif prefix == "PWM":
             if (
                 not module.pwm
@@ -359,7 +377,7 @@ class StateStore:
             ):
                 return None
             state.thermostats[values[1]] = (*values[2:], time.monotonic())
-        state.last_seen, state.online = time.monotonic(), True
+        state.last_seen, state.online = time.monotonic(), not state.mismatch
         return address, events, details
 
 

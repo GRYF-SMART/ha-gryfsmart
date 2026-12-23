@@ -11,7 +11,8 @@ _MISSING = object()
 _TEMPERATURE = ("mode", "source", "sensor", "direction", "threshold", "hysteresis", "period")
 _TEMP_DEFAULTS = (0, 0, 1, 1, 220, 5, 20)
 _SCHEDULE = ("mode", "event", "weekdays", "year", "month", "day", "hour", "minute", "second", "offsetMinutes")
-_SLOT_LENGTHS = (0, 8, 6, 8, 3, 4, 8)
+_SLOT_LENGTHS = (0, 8, 6, 8, 3, 4, 8, 4)
+_PWM = ("action", "percent", "rampTicks")
 
 
 def _view(value):
@@ -135,7 +136,7 @@ def _wire(module, entry):
     if not isinstance(slots, list) or len(slots) != module.remote_slots:
         raise ProtocolError("Nieprawidłowa liczba slotów projektu")
     for slot in slots:
-        kind = rules.integer(_get(slot, "type", 0), 0, 6)
+        kind = rules.integer(_get(slot, "type", 0), 0, 7 if module.led_channels else 6)
         data = rules.vector(_get(slot, "data", [0] * 8), 8, 0, 255)
         length = _SLOT_LENGTHS[kind]
         if any(data[length:]):
@@ -143,6 +144,13 @@ def _wire(module, entry):
         result["slots"].append({"target": rules.integer(_get(slot, "targetId", 0), 0, 35), "type": kind, "data": data[:length]})
     pwm = _object(entry, "pwm")
     p = [_get(pwm, key, 0) for key in ("action", "percent", "rampTicks")]
+    led = _get(entry, "ledActions", None)
+    if module.led_channels:
+        if not isinstance(led, list) or len(led) != module.led_channels or any(p) or _get(entry, "basicProgram", 0):
+            raise ProtocolError("Nieprawidłowa konfiguracja LED w projekcie")
+        result["led"] = [[_get(row, key, 0) for key in _PWM] for row in led]
+    elif led is not None:
+        raise ProtocolError("Akcje LED w niezgodnym module")
     if module.pwm:
         result["pwm"] = p
     elif p[0] != 0:
@@ -170,13 +178,24 @@ def _wire(module, entry):
 def _empty(entry, wire):
     # Named drafts and future fields also occupy a slot; never replace them
     # while presenting the operation as adding a new rule.
-    known = {"name", "enabled", "events", "localactions", "localpercent", "slots", "pwm", "temperature", "flags", "schedule", "basicprogram"}
+    known = {"name", "enabled", "events", "localactions", "localpercent", "slots", "pwm", "temperature", "flags", "schedule", "basicprogram", "ledactions"}
     return (not _get(entry, "name", "") and not _get(entry, "basicProgram", 0)
             and not (set(_view(entry)) - known) and not wire["enabled"]
             and not any(wire["events"] + wire["actions"] + wire["positions"])
             and not any(slot["type"] for slot in wire["slots"])
+            and not any(row[0] for row in wire.get("led", []))
             and not (wire["pwm"] or [0])[0] and not (wire["temperature"] or [0])[0]
             and not any(wire.get("flags", [])) and not (wire.get("schedule") or [0])[0])
+
+
+def first_vacant(project, modules, module_id):
+    """Inspect only the selected project's revision, without opening edit sessions."""
+    for number in range(1, 17):
+        module, _, entry = _target(project, modules, module_id, number)
+        wire = rules.validate(module, number, _wire(module, entry), modules)
+        if _empty(entry, wire) and rules.vacant(wire):
+            return number
+    raise ProtocolError("Brak wolnej reguły w projekcie dla tego modułu")
 
 
 def read_rule(project, modules, module_id, number, *, new=False):
@@ -206,6 +225,9 @@ def replace_rule(project, modules, module_id, number, configuration, name):
     for slot, data in zip(_get(entry, "slots"), value["slots"], strict=True):
         _patch(slot, ("targetId", "type", "data"),
                (data["target"], data["type"], data["data"] + [0] * (8 - len(data["data"]))))
+    if "led" in value:
+        for action, row in zip(_get(entry, "ledActions"), value["led"], strict=True):
+            _patch(action, _PWM, row)
     if value["pwm"] is not None:
         pwm = copy.deepcopy(_object(entry, "pwm"))
         _patch(pwm, ("action", "percent", "rampTicks"), value["pwm"])

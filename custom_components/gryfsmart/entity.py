@@ -6,6 +6,7 @@ from homeassistant.helpers.entity import DeviceInfo, Entity
 from .const import DOMAIN
 from .legacy import legacy_entity_config
 from .names import label
+from .polling import accessible
 from .protocol import ProtocolError
 
 
@@ -57,7 +58,15 @@ class GryfEntity(Entity):
 
     @property
     def available(self):
-        return self.hub.client.connected and self.module_state.online
+        state = self.module_state
+        if not self.hub.client.connected or not state.online or state.mismatch:
+            return False
+        # OLD boards without GetInputs/GetOut use push reports only. Retain
+        # the previous unknown state until their first spontaneous report.
+        if self.module.old and (self._name_key.startswith(("input_", "event_")) or
+                                (self._name_key.startswith("relay_") and int(self.module.firmware) < 11)):
+            return True
+        return accessible(state, self._name_key)
 
     async def async_added_to_hass(self):
         await super().async_added_to_hass()

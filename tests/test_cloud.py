@@ -248,7 +248,7 @@ class CloudTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(self.manager._prepared), 1)
 
     async def test_server_expiry_is_respected_and_expired_login_is_not_retained(self):
-        expires = cloud.datetime.fromtimestamp(time.time() + 30, cloud.timezone.utc).isoformat()
+        expires = cloud.datetime.fromtimestamp(int(time.time()) + 30, cloud.timezone.utc).isoformat()
         await self.login(expiry=expires)
         self.assertLessEqual(self.manager.session("admin").deadline, self.now + 30)
         self.now += 31

@@ -17,7 +17,7 @@ class GryfRoomCard extends HTMLElement {
   static getConfigElement() { return document.createElement("gryfsmart-room-editor"); }
   static getStubConfig() { return { title: "Salon", icon: "salon", buttons: [] }; }
   setConfig(config) {
-    if (config.buttons !== undefined && (!Array.isArray(config.buttons) || config.buttons.some(b => !b || typeof b !== "object" || (b.entity && (typeof b.entity !== "string" || !b.entity.startsWith("switch.")))))) throw new Error("Każdy przycisk wymaga wyjścia switch.");
+    if (config.buttons !== undefined && (!Array.isArray(config.buttons) || config.buttons.some(b => !b || typeof b !== "object" || (b.entity && (typeof b.entity !== "string" || !b.entity.startsWith("switch.") && !b.entity.startsWith("light.")))))) throw new Error("Każdy przycisk wymaga wyjścia switch lub light.");
     this.config = {title:"Pomieszczenie", icon:"salon", buttons:[], ...config};
     this.pending ??= new Set(); this.errors ??= new Map();
     if (!this.shadowRoot) this.attachShadow({mode:"open"});
@@ -56,7 +56,7 @@ class GryfRoomCard extends HTMLElement {
     if(this.pending.has(entity)||!["on","off"].includes(this._hass?.states[entity]?.state))return;
     this.pending.add(entity);this.errors.delete(entity);this.update();let timeout;
     try {
-      await Promise.race([this._hass.callService("switch","toggle",{entity_id:entity}),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error("Brak potwierdzenia. Sprawdź stan przed ponowną próbą.")),15000);})]);
+      await Promise.race([this._hass.callService(entity.split(".")[0],"toggle",{entity_id:entity}),new Promise((_,reject)=>{timeout=setTimeout(()=>reject(new Error("Brak potwierdzenia. Sprawdź stan przed ponowną próbą.")),15000);})]);
     } catch(error) {this.errors.set(entity,error.message||"Błąd sterowania");}
     finally{clearTimeout(timeout);this.pending.delete(entity);this.update();}
   }
@@ -75,7 +75,7 @@ class GryfRoomEditor extends HTMLElement {
     const select=(parent,text,options,value)=>{const control=field(parent,text,document.createElement("select"));for(const [v,n] of options)control.add(new Option(n,v));control.value=value||"";return control;};
     const icon=select(this,"Ikona pomieszczenia",Object.entries(gryfRoomIcons).map(([k,v])=>[k,v[0]]),this.config.icon);icon.onchange=()=>this.change({icon:icon.value});
     const title=field(this,"Nazwa pomieszczenia",document.createElement("input"));title.value=this.config.title;title.maxLength=80;title.onchange=()=>this.change({title:title.value});
-    const rows=(this.items||[]).filter(i=>i.entity_id.startsWith("switch.")),key=i=>`${i.entry}/${i.model}/${i.module_id}`;
+    const rows=(this.items||[]).filter(i=>i.entity_id.startsWith("switch.")||i.entity_id.startsWith("light.")),key=i=>`${i.entry}/${i.model}/${i.module_id}`;
     this.moduleChoices??={};
     this.config.buttons.forEach((item,index)=>{
       const box=document.createElement("fieldset"),legend=document.createElement("legend");legend.textContent=`Przycisk ${index+1}`;box.append(legend);this.append(box);

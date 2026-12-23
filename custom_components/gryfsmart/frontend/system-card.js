@@ -135,7 +135,7 @@ class GryfSmartSystemCard extends HTMLElement {
       const [items] = await this.bounded(Promise.all([
         this._hass.callWS({ type: "gryfsmart/system_entities" }),
         customElements.get("gryfsmart-tiles-dialog") ? Promise.resolve() :
-          import("/gryfsmart-system/dashboard-tiles.js?v=0.3.5"),
+          import("/gryfsmart-system/dashboard-tiles.js?v=0.3.22"),
       ]));
       if (!Array.isArray(items) || !items.length) throw new Error("Brak widocznych encji do dodania.");
       if (document.querySelector("gryfsmart-tiles-dialog")) return;

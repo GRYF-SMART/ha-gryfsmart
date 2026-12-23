@@ -13,6 +13,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import service
 from homeassistant.helpers.storage import Store
 
+from . import audit
 from .bridge import ExpertBridge
 from .client import GryfClient, ServiceBusy
 from .commands import CATALOG
@@ -40,6 +41,27 @@ async def async_setup(hass, config):
         hass.async_create_task(hass.config_entries.flow.async_init(
             DOMAIN, context={"source": "import"}, data=config[DOMAIN]
         ))
+
+    async def inspect_installation(call):
+        entries = [e for e in hass.config_entries.async_entries(DOMAIN)
+                   if getattr(e, "runtime_data", None) and
+                   ("entry_id" not in call.data or e.entry_id == call.data["entry_id"])]
+        if len(entries) != 1:
+            raise HomeAssistantError("Wybierz jedną aktywną instalację GRYFSMART")
+        try:
+            return audit.operation(entries[0].runtime_data, call.data["mode"], call.data.get("module_id"))
+        except ProtocolError as error:
+            raise HomeAssistantError(str(error)) from error
+
+    service.async_register_admin_service(
+        hass, DOMAIN, "inspect_installation", inspect_installation,
+        schema=vol.Schema({
+            vol.Optional("entry_id"): cv.string,
+            vol.Optional("module_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=35)),
+            vol.Optional("mode", default="summary"): vol.In(
+                ["start", "stop", "report", "scan", "summary", "details", "fingerprints"]),
+        }), supports_response=SupportsResponse.ONLY,
+    )
 
     async def protocol_command(call):
         entry = hass.config_entries.async_get_entry(call.data["entry_id"])
@@ -85,12 +107,22 @@ class GryfHub:
         self.listeners, self.event_listeners = set(), {}
         self.client = GryfClient(dict(entry.data) | dict(entry.options), self.changed, self.event)
         self.task = None
+        self.audit_task = None
+        self.errors = Store(hass, 1, f"gryfsmart_errors_{entry.entry_id}")
+        self.errors_pending = False
+        self.rule_store = Store(hass, 1, f"gryfsmart_rule_backup_{entry.entry_id}")
+        self.client.backup_rule = self.backup_rule
         self.wire_gate = asyncio.Lock()
         self.bridge = ExpertBridge(self, Store(hass, 1, f"gryfsmart_flash_{entry.entry_id}"))
         self.firmware = FirmwareManager(self)
         self.names_lock = asyncio.Lock()
         self.name_store = Store(hass, 1, f"gryfsmart_names_{entry.entry_id}")
         self.saved_names = {}
+
+    async def backup_rule(self, module, number, baseline):
+        previous = await self.rule_store.async_load() or {}
+        previous[f"{module.model}:{module.id}:{number}"] = {"at": time.time(), "rule": baseline}
+        await self.rule_store.async_save(previous)
 
     def changed(self):
         for listener in tuple(self.listeners):
@@ -109,7 +141,18 @@ class GryfHub:
         listeners.add(listener)
         return lambda: listeners.discard(listener)
 
+    def error_snapshot(self):
+        self.errors_pending = False
+        return [row.copy() for row in self.client.monitor.failures]
+
+    def schedule_errors(self):
+        if not self.errors_pending:
+            self.errors_pending = True
+            self.errors.async_delay_save(self.error_snapshot, 30)
+
     async def start(self):
+        self.client.monitor.failures.extend(await self.errors.async_load() or [])
+        self.client.monitor.on_failure = self.schedule_errors
         self.saved_names = await self.name_store.async_load() or {}
         await self.bridge.flash.load()
         if self.bridge.flash.pending:
@@ -205,6 +248,9 @@ class GryfHub:
             pass
 
     async def stop(self):
+        if self.audit_task:
+            self.audit_task.cancel()
+            await asyncio.gather(self.audit_task, return_exceptions=True)
         await self.firmware.stop()
         await self.bridge.stop()
         if self.task:
@@ -212,6 +258,12 @@ class GryfHub:
             with suppress(asyncio.CancelledError):
                 await self.task
         await self.client.close()
+        if self.errors_pending:
+            await self.errors.async_save(self.error_snapshot())
+
+
+async def async_remove_entry(hass, entry):
+    await Store(hass, 1, f"gryfsmart_errors_{entry.entry_id}").async_remove()
 
 
 async def async_setup_entry(hass, entry):

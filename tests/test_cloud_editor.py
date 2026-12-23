@@ -94,7 +94,7 @@ class CloudEditorTests(unittest.IsolatedAsyncioTestCase):
         call = self.manager.calls[0]
         self.assertEqual(call[:3], ("admin", "POST", f"projects/{before['id']}/versions"))
         self.assertEqual(call[3]["expected_revision"], 3)
-        self.assertEqual(call[3]["app_version"], "HA-0.3.19")
+        self.assertEqual(call[3]["app_version"], "HA-0.3.23")
         self.assertEqual(call[3]["project"]["connection"], before["connection"])
         self.assertEqual(call[3]["project"]["rules"][1], before["rules"][1])
         self.assertEqual(before, self.manager.prepared.project)

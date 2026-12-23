@@ -30,7 +30,7 @@ class GryfHomeCard extends HTMLElement {
     catch(e){if(this.fetching===request)this.q('.status').textContent=e.message;}
     finally{if(this.fetching===request){this.fetching=null;this.q('.refresh').disabled=false;}}
   }
-  selectedRows(){return this.rows.filter(r=>r.group?.id&&(!this.config.entry||r.entry===this.config.entry)&&(!this.config.groups?.length||this.config.groups.includes(r.group.id))&&!this.config.exclude_entities?.includes(r.entity_id)&&r.entity_id!==this.config.door_output&&['switch','cover','number','climate','binary_sensor','sensor'].includes(r.entity_id.split('.')[0]));}
+  selectedRows(){return this.rows.filter(r=>r.group?.id&&(!this.config.entry||r.entry===this.config.entry)&&(!this.config.groups?.length||this.config.groups.includes(r.group.id))&&!this.config.exclude_entities?.includes(r.entity_id)&&r.entity_id!==this.config.door_output&&(r.kind==='led'&&r.entity_id.startsWith('light.')||['switch','cover','number','climate','binary_sensor','sensor'].includes(r.entity_id.split('.')[0])));}
   render(){
     if(!this.config)return;
     this.q('h2').textContent=this.config.title;this.visible=this.selectedRows();
@@ -54,7 +54,7 @@ class GryfHomeCard extends HTMLElement {
     const grid=document.createElement('div');grid.className='grid';room.append(grid);this.q('.rooms').append(room);
     const rows=group.rows;
     for(const [label,kind] of [['Wyłącz całe oświetlenie','lights'],['Zamknij rolety w pomieszczeniu','covers']]){
-      const targets=rows.filter(r=>kind==='covers'?r.entity_id.startsWith('cover.'):['switch','number'].includes(r.entity_id.split('.')[0]));
+      const targets=rows.filter(r=>kind==='covers'?r.entity_id.startsWith('cover.'):['switch','light','number'].includes(r.entity_id.split('.')[0]));
       if(targets.length){const b=document.createElement('button');b.textContent=label;b.onclick=()=>this.groupControl(targets,kind);actions.append(b);}
     }
     for(const row of rows){
@@ -62,9 +62,9 @@ class GryfHomeCard extends HTMLElement {
       const state=document.createElement('span');state.className='state';node.append(state);
       const domain=row.entity_id.split('.')[0];const record={row,node,state,domain,buttons:[]};
       const button=(name,service)=>{const b=document.createElement('button');b.textContent=name;b.setAttribute('aria-label',row.name+' — '+name);b.onclick=()=>this.control(row.entity_id,domain,service);node.append(b);record.buttons.push(b);return b;};
-      if(domain==='switch'){const b=button('💡 Przełącz','toggle');b.className='toggle';}
+      if(domain==='switch'||domain==='light'){const b=button('💡 Przełącz','toggle');b.className='toggle';}
       if(domain==='cover'){button('↑ Otwórz','open_cover');button('■ Stop','stop_cover');button('↓ Zamknij','close_cover');}
-      if(domain==='number'){const input=document.createElement('input');input.type='range';input.min=0;input.max=100;input.step=1;input.setAttribute('aria-label',row.name+' — poziom PWM');input.oninput=()=>{record.dragging=true;state.textContent='Ustaw: '+input.value+'%';};input.onchange=()=>{record.dragging=false;this.control(row.entity_id,'number','set_value',{value:Number(input.value)});};input.onblur=()=>{record.dragging=false;this.update();};record.slider=input;node.append(input);}
+      if(domain==='number'||domain==='light'){const input=document.createElement('input');input.type='range';input.min=0;input.max=100;input.step=1;input.setAttribute('aria-label',row.name+' — poziom PWM');input.oninput=()=>{record.dragging=true;state.textContent='Ustaw: '+input.value+'%';};input.onchange=()=>{record.dragging=false;const value=Number(input.value);if(domain==='light')this.control(row.entity_id,'light',value?'turn_on':'turn_off',value?{brightness_pct:value}:{});else this.control(row.entity_id,'number','set_value',{value});};input.onblur=()=>{record.dragging=false;this.update();};record.slider=input;node.append(input);}
       if(domain==='climate'){
         const child=document.createElement('gryfsmart-thermostat-card');
         if(typeof child.setConfig==='function'){child.setConfig({entity:row.entity_id,title:row.name});record.child=child;node.append(child);}
@@ -75,18 +75,19 @@ class GryfHomeCard extends HTMLElement {
     }
     this.update();
   }
-  known(id){const state=this._hass?.states[id]?.state;if(state===undefined||['unknown','unavailable'].includes(state))return false;if(id.startsWith('number.'))return state!==''&&Number.isFinite(Number(state))&&Number(state)>=0&&Number(state)<=100;if(id.startsWith('switch.')||id.startsWith('binary_sensor.'))return ['on','off'].includes(state);return true;}
+  known(id){const state=this._hass?.states[id]?.state;if(state===undefined||['unknown','unavailable'].includes(state))return false;if(id.startsWith('number.'))return state!==''&&Number.isFinite(Number(state))&&Number(state)>=0&&Number(state)<=100;if(id.startsWith('switch.')||id.startsWith('light.')||id.startsWith('binary_sensor.'))return ['on','off'].includes(state);return true;}
   update(){
     if(!this._hass||!this.config)return;
     const rows=this.visible||[];let lights=0,open=0,closed=0,partial=0,unknown=0;
-    for(const r of rows){const id=r.entity_id,d=id.split('.')[0],s=this._hass.states[id];if(!['switch','number','cover'].includes(d))continue;if(!this.known(id)){unknown++;continue;}if(d==='switch'){if(s.state==='on')lights++;}else if(d==='number'){if(Number(s.state)>0)lights++;}else if(['opening','closing'].includes(s.state))partial++;else if(s.state==='closed'||s.attributes.current_position===0)closed++;else if(s.attributes.current_position===100)open++;else if(Number.isFinite(s.attributes.current_position)||['opening','closing'].includes(s.state))partial++;else if(s.state==='open')open++;else unknown++;}
+    for(const r of rows){const id=r.entity_id,d=id.split('.')[0],s=this._hass.states[id];if(!['switch','light','number','cover'].includes(d))continue;if(!this.known(id)){unknown++;continue;}if(d==='switch'||d==='light'){if(s.state==='on')lights++;}else if(d==='number'){if(Number(s.state)>0)lights++;}else if(['opening','closing'].includes(s.state))partial++;else if(s.state==='closed'||s.attributes.current_position===0)closed++;else if(s.attributes.current_position===100)open++;else if(Number.isFinite(s.attributes.current_position)||['opening','closing'].includes(s.state))partial++;else if(s.state==='open')open++;else unknown++;}
     this.q('.summary').hidden=!this.config.show_summary;this.q('.summary').replaceChildren();for(const text of [`💡 Włączone obwody: ${lights}`,`▤ Otwarte rolety: ${open}`,`▥ Zamknięte rolety: ${closed}`,`↕ Częściowo / w ruchu: ${partial}`,`? Brak danych: ${unknown}`]){const s=document.createElement('span');s.textContent=text;this.q('.summary').append(s);}
     this.q('.door').hidden=!this.config.door_output&&!this.config.door_contact;
     const lock=this.q('.lock'),locked=this._hass.states[this.config.door_output]?.state==='on';lock.hidden=!this.config.door_output;lock.disabled=!this.known(this.config.door_output)||this.pending.has(this.config.door_output);lock.classList.toggle('on',locked);lock.setAttribute('aria-pressed',String(locked));lock.querySelector('path').setAttribute('d',locked?'M5 10h14v12H5zM8 10V6a4 4 0 0 1 8 0v4':'M5 10h14v12H5zM8 10V6a4 4 0 0 1 8 0');lock.querySelector('span').textContent=(this.config.door_name||'Drzwi')+' · '+(!this.known(this.config.door_output)?'stan zamka nieznany':locked?'Zamek zamknięty':'Zamek otwarty');
     this.q('.contact').textContent=!this.config.door_contact?'Wybierz kontaktron w ustawieniach karty.':!this.known(this.config.door_contact)?'Kontaktron: brak danych':this._hass.states[this.config.door_contact].state===this.config.contact_closed_state?'Skrzydło drzwiowe zamknięte':'Skrzydło drzwiowe otwarte';
-    for(const n of this.nodes){const id=n.row.entity_id,s=this._hass.states[id],known=this.known(id),busy=this.pending.has(id),on=n.domain==='switch'?s?.state==='on':n.domain==='number'&&Number(s?.state)>0;n.node.classList.toggle('on',!!on);n.node.classList.toggle('unknown',!known);for(const b of n.buttons)b.disabled=!known||busy;
-      if(!n.dragging)n.state.textContent=!known?'Niedostępne':n.domain==='switch'?(on?'Włączone':'Wyłączone'):n.domain==='number'?s.state+'%':n.domain==='binary_sensor'?(s.state==='on'?'Zwarte':'Rozwarte'):n.domain==='cover'?({open:'Otwarte',closed:'Zamknięte',opening:'Otwieranie',closing:'Zamykanie'}[s.state]||'Brak pozycji')+(Number.isFinite(s.attributes.current_position)?' · '+s.attributes.current_position+'%':''):n.domain==='climate'?(s.attributes.current_temperature??'—')+' °C':s.state+' '+(s.attributes.unit_of_measurement||'');
-      if(n.slider){n.slider.disabled=!known||busy;if(!n.dragging)n.slider.value=known?s.state:0;}
+    for(const n of this.nodes){const id=n.row.entity_id,s=this._hass.states[id],known=this.known(id),busy=this.pending.has(id),on=['switch','light'].includes(n.domain)?s?.state==='on':n.domain==='number'&&Number(s?.state)>0;n.node.classList.toggle('on',!!on);n.node.classList.toggle('unknown',!known);for(const b of n.buttons)b.disabled=!known||busy;
+      const percent=n.domain==='light'?(s?.attributes?.percent??Math.round((s?.attributes?.brightness||0)*100/255)):s?.state;
+      if(!n.dragging)n.state.textContent=!known?'Niedostępne':n.domain==='switch'?(on?'Włączone':'Wyłączone'):n.slider?percent+'%':n.domain==='binary_sensor'?(s.state==='on'?'Zwarte':'Rozwarte'):n.domain==='cover'?({open:'Otwarte',closed:'Zamknięte',opening:'Otwieranie',closing:'Zamykanie'}[s.state]||'Brak pozycji')+(Number.isFinite(s.attributes.current_position)?' · '+s.attributes.current_position+'%':''):n.domain==='climate'?(s.attributes.current_temperature??'—')+' °C':s.state+' '+(s.attributes.unit_of_measurement||'');
+      if(n.slider){n.slider.disabled=!known||busy;if(!n.dragging)n.slider.value=known?percent:0;}
       if(n.child)n.child.hass=this._hass;
     }
     for(const b of this.shadowRoot.querySelectorAll('.actions button'))b.disabled=!!this.groupBusy;
@@ -126,7 +127,7 @@ class GryfHomeEditor extends HTMLElement {
     const fieldset=document.createElement('fieldset'),legend=document.createElement('legend');legend.textContent='Pokaż pomieszczenia';fieldset.append(legend);
     const all=document.createElement('label'),allInput=document.createElement('input');allInput.type='checkbox';allInput.checked=!this.config.groups?.length;allInput.onchange=()=>{this.change('groups',allInput.checked?[]:['__none__']);this.render();};all.append(allInput,document.createTextNode('Wszystkie pomieszczenia'));fieldset.append(all);
     for(const [id,name] of groups){const label=document.createElement('label'),input=document.createElement('input');input.type='checkbox';input.checked=!this.config.groups?.length||this.config.groups.includes(id);input.onchange=()=>{const selected=new Set(this.config.groups?.length?this.config.groups.filter(x=>x!=='__none__'):Array.from(groups.keys()));if(input.checked)selected.add(id);else selected.delete(id);this.change('groups',selected.size?Array.from(selected):['__none__']);this.render();};label.append(input,document.createTextNode(name));fieldset.append(label);}this.append(fieldset);
-    multiple('Pomiń elementy niebędące oświetleniem','exclude_entities',rows.filter(r=>['switch','number','cover','climate','binary_sensor','sensor'].includes(r.entity_id.split('.')[0])).map(r=>[r.entity_id,r.module+' · '+r.name+' ('+r.entity_id+')']));
+    multiple('Pomiń elementy niebędące oświetleniem','exclude_entities',rows.filter(r=>['switch','light','number','cover','climate','binary_sensor','sensor'].includes(r.entity_id.split('.')[0])).map(r=>[r.entity_id,r.module+' · '+r.name+' ('+r.entity_id+')']));
     const hint=document.createElement('p');hint.textContent=this.error||'Grupy i nazwy importuj z projektu w GRYFSMART — Konfiguracja. Wyjście elektrozaczepu jest automatycznie wyłączone z oświetlenia. Pozostałe wyjścia niebędące oświetleniem zaznacz na liście pomijanych encji.';this.append(hint);
   }
 }

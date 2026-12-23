@@ -129,6 +129,12 @@ test("a new shutter rule starts as an empty cloud draft and hardware remains a s
     await panel.getByLabel("Źródło reguł",{exact:true}).selectOption("hardware");
     await panel.getByRole("button",{name:"Odczytaj regułę",exact:true}).click();
     await panel.getByRole("button",{name:"Wyślij i zapisz w module",exact:true}).click();
+    await panel.locator("#status").filter({hasText:"Brak zmian do wysłania"}).waitFor();
+    assert.equal(await page.evaluate(()=>calls.filter(c=>c.action==="save").length),0);
+    await panel.locator("#form").getByLabel("Roleta 1",{exact:true}).selectOption("7");
+    await panel.locator("#form").getByLabel("Otwarcie [%]",{exact:true}).fill("45");
+    await panel.locator("#form").getByLabel("Otwarcie [%]",{exact:true}).press("Tab");
+    await panel.getByRole("button",{name:"Wyślij i zapisz w module",exact:true}).click();
     await panel.locator("#status").filter({hasText:"zapisana w EEPROM"}).waitFor();
     const hardware=await page.evaluate(()=>calls.filter(call=>call.type==="gryfsmart/config"));
     assert.deepEqual(hardware.filter(call=>call.action!=="modules").map(call=>call.action),["read","save"]);
@@ -218,4 +224,89 @@ test("a late save response cannot replace a different newly opened cloud project
     assert(await panel.getByRole("button",{name:"Zapisz regułę w chmurze",exact:true}).isDisabled());
     assert.deepEqual(errors,[]);
   }finally{await browser.close();}
+});
+
+test("LED0812 local and remote channel editing, cloud isolation and live dimming",async()=>{
+  const browser=await chromium.launch({headless:true,executablePath:process.env.GRYFSMART_CHROME||undefined});
+  try{
+    const {page,panel,errors}=await fixture(browser);
+    await page.evaluate(async()=>{
+      net.modules=[1,2].map(id=>({id,model:"LED0812-STM",firmware:"1",led_channels:12,inputs:8,outputs:0,shutters:0,editable:true,online:true}));
+      window.configuration=()=>({enabled:0,events:Array(8).fill(0),actions:[],positions:[],pwm:null,temperature:null,
+        led:Array.from({length:12},()=>[0,0,0]),slots:Array.from({length:4},()=>({target:0,type:0,data:[]}))});
+      panel._hass.states["light.test"]={state:"on",attributes:{percent:42}};
+      await panel.load();
+      panel.live.rows=[{entry:"home",module_id:1,channel:12,entity_id:"light.test",kind:"led",name:"LED"}];
+    });
+    const form=panel.locator("#form");
+    await panel.locator("#read").click();
+    assert.equal(await form.locator(".rule-live").count(),12);
+    const slider=form.locator(".rule-live input").nth(11);
+    assert.equal(await slider.inputValue(),"42");
+    await slider.evaluate(el=>{el.value="67";el.dispatchEvent(new Event("change"));});
+    assert.deepEqual(await page.evaluate(()=>services),[["light","turn_on",{entity_id:"light.test",brightness_pct:67}]]);
+    assert.match(await panel.locator("#save-hint").innerText(),/Flash modułu/);
+    await panel.locator("#source").selectOption("cloud");
+    await panel.locator("#new-cloud").click();
+    await form.getByLabel("Akcja PWM 12",{exact:true}).selectOption("4");
+    await form.getByLabel("Poziom PWM 12 [%]").fill("75");
+    await form.getByLabel("Rampa PWM 12 [s]").fill("2.3");
+    await form.getByLabel("Rodzaj slotu 1").selectOption("7");
+    assert.equal(await form.getByLabel("Cel slotu 1").inputValue(),"2");
+    await form.getByLabel("Kanał LED 1").fill("11");
+    await form.getByLabel("Akcja LED w slocie 1").selectOption("1");
+    assert.equal(await form.locator(".rule-live").count(),0);
+    await panel.locator("#save-cloud").click();
+    const saved=await page.evaluate(()=>calls.find(c=>c.action==="rule_save").configuration);
+    assert.deepEqual(saved.led[11],[4,75,23]);
+    assert.deepEqual(saved.slots[0],{type:7,target:2,data:[11,1,0,0]});
+    assert.equal(await page.evaluate(()=>services.length),1);
+    assert.deepEqual(errors,[]);
+  }finally{await browser.close();}
+});
+
+test("detect a fresh press, skip occupied rules, keep hardware and cloud independent",async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.GRYFSMART_CHROME||undefined});
+ try{
+  const {page,panel,errors}=await fixture(browser);
+  page.setDefaultTimeout(5000);
+  await page.evaluate(()=>{
+   net.version="0.3.23";net.error_history=true;
+   const fallback=backend;
+   window.backend=async m=>{
+    if(["errors","inputs","cloud_free","read_free"].includes(m.action))calls.push(structuredClone(m));
+    if(m.action==="errors")return {errors:[{id:2,attempt:1,command:"AT+Find=2",at:1234,retry_at:1235,reason:"RuleERROR",ms:17,retry_ok:true}]};
+    if(m.action==="inputs")return {epoch:"e",cursor:1,events:m.epoch?[{id:2,channel:4,event:"long_press",at:120}]:[]};
+    if(m.action==="read_free")return m.rule===3?{token:"fresh",configuration:configuration(2,true)}:{occupied:true};
+    if(m.action==="cloud_free")return {rule:5};
+    return fallback(m);
+   };
+   return panel.load();
+  });
+  await panel.getByText("Historia błędów komunikacji",{exact:true}).click();
+  await panel.getByText(/Sukces · /).waitFor();
+  await panel.getByText("Wykrywanie wejść",{exact:true}).click();
+  const detect=async()=>{
+   await panel.locator("#listen").click();
+   await panel.locator("#input-list button").click();
+   await panel.getByText(/Szkic · ID 2/).waitFor();
+   assert.deepEqual(await page.evaluate(()=>panel.draft.events),[0,0,0,2,0,0,0,0]);
+   assert.equal(await page.evaluate(()=>panel.draft.enabled),1);
+   assert.equal(await page.evaluate(()=>calls.filter(m=>["save","rule_save"].includes(m.action)).length),0);
+  };
+  await panel.getByLabel("Moduł",{exact:true}).selectOption("0:9");
+  await detect();
+  assert.equal(await panel.locator("#rule").inputValue(),"3");
+  assert.deepEqual(await page.evaluate(()=>calls.filter(m=>m.action==="read_free").map(m=>m.rule)),[1,2,3]);
+  await panel.locator("#source").selectOption("cloud");
+  await detect();
+  assert.equal(await panel.locator("#rule").inputValue(),"5");
+  assert.equal(await panel.locator(".rule-live").count(),0);
+  await panel.getByText("Testuj wyjścia online",{exact:true}).click();
+  await panel.locator(".rule-live button").first().click();
+  assert.deepEqual(await page.evaluate(()=>services),[["switch","toggle",{entity_id:"switch.test"}]]);
+  assert.equal(await page.evaluate(()=>panel.draft.actions[0]),0);
+  assert.equal(await page.evaluate(()=>calls.filter(m=>m.action==="read_free").length),3);
+  assert.deepEqual(errors,[]);
+ }finally{await browser.close();}
 });

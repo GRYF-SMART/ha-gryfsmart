@@ -4,7 +4,9 @@ test('rule panel excludes occupied targets and edits timed slot without device w
  const browser=await chromium.launch({headless:true,executablePath:process.env.GRYFSMART_CHROME||undefined});
  try{
   const page=await browser.newPage();await page.setContent('<main></main>');const dir=path.join(__dirname,'../custom_components/gryfsmart/frontend');
+  await page.addScriptTag({content:fs.readFileSync(path.join(dir,'diagnostics.js'),'utf8').replace('export function','function')});
   await page.addScriptTag({content:fs.readFileSync(path.join(dir,'rule-live.js'),'utf8').replace('export class','class')});
+  await page.addScriptTag({content:fs.readFileSync(path.join(dir,'input-finder.js'),'utf8').replace('export class','class')});
   await page.addScriptTag({content:fs.readFileSync(path.join(dir,'panel.js'),'utf8').replace(/^import .*;\r?\n/gm,'')});
   await page.evaluate(()=>{
    window.calls=[];window.panel=document.createElement('gryfsmart-config');

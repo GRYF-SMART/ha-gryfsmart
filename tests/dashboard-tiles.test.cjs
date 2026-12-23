@@ -51,6 +51,13 @@ test("Native GRYFSMART dashboard tiles", async t => {
         }, callService() { throw new Error("Must never control physical devices"); } };
       };
     });
+    await t.test("LED lights have native brightness sliders", async () => {
+      const tile = await page.evaluate(() => Tiles.plan(original, "0", [
+        {...items[0],entity_id:"light.tasma",model:"LED0812-STM",kind:"led"}
+      ]).groups[0].section.cards[1]);
+      assert.equal(tile.entity,"light.tasma");
+      assert.deepEqual(tile.features,[{type:"light-brightness"}]);
+    });
     await t.test("all domains become independent native tiles grouped by stable module IDs", async () => {
       const result = await page.evaluate(() => {
         const plan = Tiles.plan(original, "0", items);

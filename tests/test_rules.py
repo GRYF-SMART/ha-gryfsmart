@@ -89,6 +89,7 @@ class RuleTests(unittest.IsolatedAsyncioTestCase):
         desired = copy.deepcopy(baseline)
         desired["enabled"] = 1
         desired["events"][0] = 4
+        desired["pwm"] = [5, 60, 10]
         original = self.peer.reply
 
         def reply(command):
@@ -108,7 +109,7 @@ class RuleTests(unittest.IsolatedAsyncioTestCase):
         command = protocol.csv("Rule", 1, 1, 0, *baseline["events"], *baseline["actions"])
         self.peer.ignore = command
         with self.assertRaises((TimeoutError, protocol.ProtocolError)):
-            await self.client.write_rule(1, 1, baseline, baseline)
+            await self.client.write_rule(1, 1, dict(baseline, enabled=1 - baseline["enabled"]), baseline)
         self.assertEqual(self.peer.commands.count(command), 1)
         self.assertIsNone(self.peer.saved_rules)
         self.assertFalse(self.client.connected)

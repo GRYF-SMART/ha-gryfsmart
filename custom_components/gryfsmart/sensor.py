@@ -19,6 +19,7 @@ async def async_setup_entry(hass, entry, async_add_entities):
     entities = [GryfExpertSession(hub)]
     for module in hub.client.modules.values():
         entities.append(GryfFirmware(hub, module))
+        entities.append(GryfLink(hub, module))
         entities.extend(
             GryfTemperature(hub, module, channel) for channel in range(1, module.temperatures + 1)
         )
@@ -75,6 +76,42 @@ class GryfTemperature(GryfEntity, SensorEntity):
     def native_value(self):
         value = self.module_state.temperatures.get(self.channel)
         return value[0] if value else None
+
+
+class GryfLink(GryfEntity, SensorEntity):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_icon = "mdi:lan-check"
+
+    def __init__(self, hub, module):
+        super().__init__(hub, module, "communication", "Komunikacja")
+        self._next_sample = 0
+        self._sample = {}
+
+    @property
+    def available(self):
+        return True
+
+    @property
+    def native_value(self):
+        client = self.hub.client
+        if client.service_active or client.recovery_pending:
+            return "service"
+        if self.module_state.mismatch:
+            return "mismatch"
+        if not client.connected or not self.module_state.online:
+            return "offline"
+        return "partial" if client.health[self.module.id].failed else "online"
+
+    @property
+    def extra_state_attributes(self):
+        if time.monotonic() >= self._next_sample:
+            self._next_sample = time.monotonic() + 60
+            health = self.hub.client.health[self.module.id]
+            self._sample = dict(self.hub.client.monitor.metrics(self.module.id),
+                                last_response=health.received, uart=dict(health.uart),
+                                watchdog=health.history[0].get("WDT") if health.history else None,
+                                missing=sorted(q.command for q in health.failed))
+        return self._sample
 
 
 class GryfFirmware(GryfEntity, SensorEntity):
