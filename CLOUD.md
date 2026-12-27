@@ -11,6 +11,24 @@ Integracja 0.3.19 udostępnia projekty z tej samej chmury, z której korzysta GR
 
 Logowanie Google OAuth nie jest obsługiwane w panelu HA. Użyj konta tej samej chmury, do którego możesz zalogować się loginem lub e-mailem i hasłem.
 
+## GRYF360 w Home Assistant od wersji 0.3.24
+
+1. Po aktualizacji integracji przez HACS uruchom Home Assistant ponownie i odśwież panel. Jako administrator otwórz **GRYFEXPERT**. W sekcji **GRYF360** przy właściwym połączeniu kliknij **Wybierz projekt w chmurze**.
+2. Zaloguj się do chmury GRYFSMART kontem właściciela projektu. Wybierz **Pobierz listę projektów**, wskaż inwestycję i otwórz **Pobierz podgląd** najnowszej wersji. Sprawdź nazwę instalacji i wszystkie moduły.
+3. Dla nowego projektu kliknij **Włącz monitoring** i potwierdź. Jeżeli klucz dla tej inwestycji już powstał w aplikacji, wybierz **Mam już klucz**, wklej go i kliknij **Połącz z kluczem**. Nie trzeba edytować plików YAML ani restartować HA po powiązaniu.
+4. Sprawdź czas potwierdzonego raportu i pełnego skanu. W [GRYF360](https://retusz.home.pl/gryf360/app/) zaloguj się na to samo konto. Na telefonie w **Konto** włącz powiadomienia i wybierz **Wyślij test**.
+
+Monitoring jest dobrowolny. Po włączeniu Home Assistant przekazuje do GRYF360 stan połączenia, ID, modele, wersje firmware, dostępność oraz dostępne liczniki restartów. Po wylogowaniu z chmury raportowanie działa dalej. Wybierz **Wstrzymaj monitoring**, aby je zatrzymać.
+
+### Obsługa i odzyskiwanie
+
+- Jeden wpis GRYFSMART obsługuje jedną inwestycję. Przed włączeniem panel sprawdza aktualny projekt z chmury i pełną zgodność ID oraz modeli 1–35 modułów. Dwa projekty o identycznym sprzęcie rozróżnia ich identyfikator w chmurze. Sprawdź wybór przed potwierdzeniem.
+- Po utracie połączenia otwórz podgląd tego samego projektu i ponów parowanie. HA zachowuje klucz niepotwierdzonej próby. Inny projekt dostanie własny klucz.
+- Klucz raportowania trafia do prywatnego magazynu Home Assistant na dysku. Chroń dostęp do hosta i kopii zapasowych. Plik projektu nie przenosi tego klucza. Usunięcie wpisu GRYFSMART wstrzymuje wysyłkę. HA zachowuje lokalne powiązanie do ponownego użycia po uwierzytelnieniu właściciela i potwierdzeniu projektu. Utrata danych HA bez kopii klucza wymaga pomocy administratora GRYF360.
+- Po rozbudowie odśwież wykryte moduły w HA i zapisz najnowszą wersję projektu w chmurze. Wstrzymaj monitoring, pobierz aktualny podgląd i kliknij **Zaktualizuj listę modułów i wznów**. Zwykłe wznowienie zachowuje starą listę.
+- Pełny skan zwykle odbywa się co minutę, zgłoszenie stanu połączenia co 30 sekund. Podczas serwisu i przy niepełnych danych HA pomija skan. Dwa pełne skany bez odpowiedzi powodują alarm w GRYF360. Powiadomienia w telefonie wymagają oddzielnej zgody i aktywnej sesji w aplikacji.
+- Wykrycie wcześniejszego pilotażu GRYF360 pozostawia dotychczasową wysyłkę i lokalne automatyzacje bez zmian, blokując drugiego nadawcę. Dla nowych instalacji wystarcza integracja GRYFSMART.
+
 ## Nazwy i pomieszczenia w HA
 
 Podgląd pozwala sprawdzić projekt, jego wersję, modele i ID modułów oraz liczbę nazw i pomieszczeń. Import wymaga zgodności ID i modeli z wybraną instalacją HA. Wybierz **Importuj nazwy i pomieszczenia do HA** dopiero po sprawdzeniu podglądu.

@@ -75,6 +75,8 @@ class Prepared:
     deadline: float
     generation: int
     names_imported: bool = False
+    # Keep the immutable Cloud row from the authenticated metadata, never from project JSON.
+    cloud_id: str | None = None
 
     @property
     def project_id(self):
@@ -420,7 +422,8 @@ class CloudManager:
                 _fail()
         return {"versions": result, "next_before_revision": cursor}
 
-    def prepare(self, owner, entry, project, revision, current_revision=None, *, session=None):
+    def prepare(self, owner, entry, project, revision, current_revision=None, *, session=None,
+                cloud_id=None):
         """Retain the complete backend snapshot and return only non-secret preview metadata."""
         session = session or self.session(owner)
         self._check_session(owner, session, self._generation)
@@ -452,7 +455,7 @@ class CloudManager:
         token = secrets.token_urlsafe(32)
         prepared = Prepared(token, owner, entry, hub, session, copy.deepcopy(project), labels,
                             revision, current_revision, min(self.now() + PREVIEW_TTL, session.deadline),
-                            self._generation)
+                            self._generation, cloud_id=cloud_id)
         self._prepared[token] = prepared
         return self._summary(prepared)
 
@@ -490,7 +493,7 @@ class CloudManager:
         self._prepared.pop(prepared.token)
         try:
             return self.prepare(prepared.owner, prepared.entry, project, revision,
-                                session=prepared.session)
+                                session=prepared.session, cloud_id=prepared.cloud_id)
         except Exception:
             self._prepared[prepared.token] = prepared
             raise
@@ -517,7 +520,8 @@ class CloudManager:
         self._check_session(owner, session, generation)
         if self._hub(entry) is not hub:
             _fail("cloud_not_ready")
-        return self.prepare(owner, entry, snapshot, revision, current, session=session)
+        return self.prepare(owner, entry, snapshot, revision, current, session=session,
+                            cloud_id=metadata.get("id"))
 
     async def _import(self, owner, message):
         prepared = self.get_prepared(owner, message.get("entry"), message.get("token"))

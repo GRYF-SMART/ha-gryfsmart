@@ -126,7 +126,7 @@ export function diagnosticCard(panel,card,net) {
   }
   selection.onchange=select;
   select();
-  if(net.version==="0.3.22" || net.version==="0.3.23") auditTools(panel,card,net);
+  if(["0.3.22","0.3.23","0.3.24"].includes(net.version)) auditTools(panel,card,net);
   if(net.error_history) errorHistory(panel,card,net);
 }
 

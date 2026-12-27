@@ -26,7 +26,7 @@ class GryfNamesEditor extends HTMLElement {
     const q = s => this.shadowRoot.querySelector(s);
     const cloud=q("gryfsmart-cloud-projects");cloud.hass=this._hass;
     cloud.addEventListener("names-imported",()=>{void this.run(()=>this.load());});
-    q(".network").onchange = () => {this.regulators();cloud.entry=q(".network").value;};
+    q(".network").onchange = () => this.selectNetwork();
     q(".regulator").onchange = () => this.selectedName();
     q(".refresh").onclick = () => this.run(() => this.load());
     q(".rename").onclick = () => this.run(async () => {
@@ -67,8 +67,22 @@ class GryfNamesEditor extends HTMLElement {
     select.replaceChildren();
     for(const n of this.networks) this.option(select,n.entry,n.title);
     if(this.networks.some(n=>n.entry===selected)) select.value=selected;
-    this.shadowRoot.querySelector("gryfsmart-cloud-projects").entry=select.value;
-    this.regulators();this.status("Lista nazw gotowa.");
+    this.selectNetwork();this.status("Lista nazw gotowa.");
+  }
+  selectNetwork() {
+    const select=this.shadowRoot.querySelector(".network");
+    const cloud=this.shadowRoot.querySelector("gryfsmart-cloud-projects");
+    cloud.entryTitle=select.selectedOptions[0]?.textContent || "";
+    cloud.entry=select.value;
+    this.regulators();
+  }
+  openMonitoring(entry) {
+    const select=this.shadowRoot.querySelector(".network");
+    if(this.busy||!this.networks?.some(n=>n.entry===entry))return false;
+    select.value=entry;
+    this.selectNetwork();
+    this.shadowRoot.querySelector("gryfsmart-cloud-projects").focusMonitoring();
+    return true;
   }
   regulators() {
     const network=this.networks.find(n=>n.entry===this.shadowRoot.querySelector(".network").value);

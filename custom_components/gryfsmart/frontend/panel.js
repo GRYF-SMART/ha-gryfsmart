@@ -1,9 +1,10 @@
 import {InputFinder} from "./input-finder.js?v=0.3.23";
-import {diagnosticCard} from "./diagnostics.js?v=0.3.23";
+import {diagnosticCard} from "./diagnostics.js?v=0.3.24";
 import "./firmware-panel.js?v=0.3.18";
 import {RuleLive} from "./rule-live.js?v=0.3.23";
-import "./cloud-projects.js?v=0.3.23";
-import "./names-editor.js?v=0.3.23";
+import "./monitoring.js?v=0.3.24";
+import "./cloud-projects.js?v=0.3.24";
+import "./names-editor.js?v=0.3.24";
 const relays=["Bez zmian","Włącz","Wyłącz","Przełącz"];
 const shutters=["Bez zmian","Otwórz","Zamknij","Stop","Otwórz + stop","STEP","STEP (alias)","Ustaw pozycję","Otwórz na czas","Zamknij + stop","Zamknij na czas"];
 const pwmActions=["Bez zmian","Włącz ostatni poziom","Wyłącz","Przełącz — pamięta ostatni poziom","Ustaw poziom","Przełącz — 0% ↔ wartość zadana"];
@@ -26,6 +27,11 @@ class GryfConfig extends HTMLElement {
  this.shadowRoot.querySelector("gryfsmart-names-editor").hass=this._hass;
  this.shadowRoot.querySelector("gryfsmart-firmware").hass=this._hass;
  this.shadowRoot.addEventListener("project-opened",event=>this.cloudOpened(event.detail));
+ this.shadowRoot.addEventListener("monitoring-changed",event=>{
+   const cards=[...this.shadowRoot.querySelectorAll("gryfsmart-monitoring"),
+     this.cloudComponent()?.shadowRoot.querySelector("gryfsmart-monitoring")];
+   for(const card of cards)if(card?.context.entry===event.detail.entry)card.refresh();
+ });
  this.shadowRoot.addEventListener("cloud-project-cleared",()=>{this.resetLive();this.cloudProject=null;this.cloudEditToken=null;this.cloudInfo();if(this.source==="cloud")this.notice("Otwórz projekt z chmury, aby kontynuować edycję reguł.");this.state();});
  this.el("source").onchange=()=>{const next=this.el("source").value;if(this.dirty&&!confirm("Odrzucić niezapisany formularz?")){this.el("source").value=this.source;return;}this.source=next;this.selection();};
  this.finder=new InputFinder(this);
@@ -44,7 +50,12 @@ class GryfConfig extends HTMLElement {
  selection(){this.finder?.clear();this.cloudLive=false;this.previousModule=this.el("module").value;this.previousRule=this.el("rule").value;this.draft=null;this.token=null;this.cloudEditToken=null;this.dirty=false;this.el("form").replaceChildren();this.live.nodes=[];const {module:m}=this.selected();this.el("model").textContent=m?`${m.model} · ID ${m.id} · firmware ${m.firmware}`:"Brak załadowanych modułów";this.cloudInfo();this.state();this.notice(this.source==="cloud"?"Wybierz numer i odczytaj regułę z otwartego projektu albo dodaj nową w pustym miejscu.":m?.editable?"Wybierz numer i odczytaj regułę przed edycją.":"Ten moduł nie udostępnia odczytu reguł w panelu HA. Do jego konfiguracji użyj GRYFEXPERT dla Windows.");}
  state(){this.el("restore-rule").hidden=!this.token||!this.ruleBackup||this.source==="cloud";for(const e of this.shadowRoot.querySelectorAll("button,input,select"))e.disabled=this.busy;this.el("save").disabled=this.busy||!this.token;this.el("save").hidden=this.source==="cloud";this.el("save").disabled=this.busy||this.source==="cloud"||!this.token;this.el("save-cloud").hidden=this.source!=="cloud";this.el("save-cloud").disabled=this.busy||!this.cloudEditToken||!this.cloudReady();this.el("new-cloud").hidden=this.source!=="cloud";this.el("new-cloud").disabled=this.busy||!this.cloudReady()||!this.selected().module?.editable;this.el("read").disabled=this.busy||!this.selected().module?.editable||(this.source==="cloud"&&!this.cloudReady());this.el("read").textContent=this.source==="cloud"?"Odczytaj regułę z projektu":"Odczytaj regułę";for(const button of this.shadowRoot.querySelectorAll(".check-connection")){const c=this.networks.find(n=>n.entry===button.dataset.entry)?.connection;button.disabled=this.busy||!c?.connected||c.session!=="ready";}this.live.update();}
  async load(){if(this.dirty&&!confirm("Odrzucić niezapisany formularz?"))return;this.busy=true;this.state();try{this.networks=await this.api("modules");this.connections();this.live.rows=await this._hass.callWS({type:"gryfsmart/system_entities"});const list=this.el("module");list.replaceChildren();this.networks.forEach((n,i)=>n.modules.forEach(m=>this.option(list,`${i}:${m.id}`,`${n.title} · ${m.model} · ID ${m.id}`)));this.selection();}catch(e){this.notice(e.message||e.error?.message||"Nie udało się potwierdzić operacji.",true);}finally{this.busy=false;this.state();}}
- connections(){const root=this.el("connections");root.replaceChildren();if(!this.networks.length){root.textContent="Brak uruchomionej integracji GRYFSMART.";return;}for(const net of this.networks){const card=document.createElement("div");card.className="connection-card";this.title(card,net.title);const c=net.connection||{},text=document.createElement("p");text.className="connection-target";text.textContent=`${c.transport==="serial"?"RS-232":"Ethernet"} · ${c.target||"—"} · ${c.parameters||""}`;card.append(text);const state=document.createElement("p");state.className="connection-state "+(c.connected&&c.session==="ready"?"connection-good":"connection-warn");state.textContent=c.session==="recovery"?"Niedokończona aktualizacja Flash — wymagane odzyskanie":c.session==="active"?"Aktywna sesja serwisowa — sterowanie HA wstrzymane":c.connected?"Port połączony — sterowanie HA aktywne":"Brak połączenia z portem";card.append(state);diagnosticCard(this,card,net);root.append(card);}}
+ connections(){const root=this.el("connections");root.replaceChildren();if(!this.networks.length){root.textContent="Brak uruchomionej integracji GRYFSMART.";return;}for(const net of this.networks){const card=document.createElement("div");card.className="connection-card";this.title(card,net.title);const c=net.connection||{},text=document.createElement("p");text.className="connection-target";text.textContent=`${c.transport==="serial"?"RS-232":"Ethernet"} · ${c.target||"—"} · ${c.parameters||""}`;card.append(text);const state=document.createElement("p");state.className="connection-state "+(c.connected&&c.session==="ready"?"connection-good":"connection-warn");state.textContent=c.session==="recovery"?"Niedokończona aktualizacja Flash — wymagane odzyskanie":c.session==="active"?"Aktywna sesja serwisowa — sterowanie HA wstrzymane":c.connected?"Port połączony — sterowanie HA aktywne":"Brak połączenia z portem";card.append(state);
+   const monitor=document.createElement("gryfsmart-monitoring");
+   monitor.context={owner:this,entry:net.entry,title:net.title};
+   card.append(monitor);
+   diagnosticCard(this,card,net);root.append(card);
+ }}
  async testConnection(net,report){this.busy=true;this.state();report.textContent="Sprawdzanie odpowiedzi modułów…";try{const result=await this.api("diagnostics",{entry:net.entry});const index=this.networks.findIndex(n=>n.entry===net.entry);if(index>=0)this.networks[index]=result;this.connections();}catch(e){report.textContent=e.message||e.error?.message||"Nie udało się potwierdzić operacji.";report.className="connection-report connection-error";}finally{this.busy=false;this.state();}}
  cloudReady(){return !!this.cloudProject&&this.selected().entry===this.cloudProject.entry;}
  cloudInfo(){const p=this.cloudProject;this.el("cloud-info").textContent=this.source!=="cloud"?"":p?`Projekt: ${p.name} · wersja ${p.revision}. Wybierz moduł z instalacji, do której otwarto projekt.`:"Najpierw zaloguj się w sekcji Chmura GRYFSMART i otwórz projekt.";this.el("save-hint").textContent=this.source==="cloud"?"Zapis tworzy nową wersję tego samego projektu w Cloud. Reguła w fizycznym module pozostaje do osobnego odczytu i zapisu.":this.selected().module?.led_channels?"Zapis do pamięci Flash modułu utrwala również inne ustawienia i zapamiętane poziomy PWM.":"Zapis EEPROM utrwala również inne bieżące ustawienia modułu. Wysyłana jest jedna wybrana reguła.";}

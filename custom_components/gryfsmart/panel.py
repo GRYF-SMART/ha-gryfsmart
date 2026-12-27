@@ -15,6 +15,7 @@ from .cloud import CloudError, CloudManager
 from .cloud_editor import CloudEditor
 from .commands import CATALOG
 from .const import BAUDRATE, DEFAULT_PORT, VERSION
+from .monitoring import MONITOR, MonitoringError
 from .polling import status
 from .project_names import name_value, project_labels
 from .protocol import ProtocolError
@@ -71,6 +72,7 @@ async def register(hass, entry, hub):
             websocket_api.async_register_command(hass, names_command)
             websocket_api.async_register_command(hass, firmware_command)
             websocket_api.async_register_command(hass, cloud_command)
+            websocket_api.async_register_command(hass, monitoring_command)
             state["registered"] = True
         state["entries"][entry.entry_id] = (entry, hub)
         if not state["visible"]:
@@ -154,6 +156,30 @@ async def cloud_command(hass, connection, message):
         connection.send_error(message["id"], "cloud_rule_error", str(error))
     except (KeyError, ValueError, TypeError, OSError, TimeoutError):
         connection.send_error(message["id"], "cloud_invalid_request", "Nieprawidłowe żądanie chmury")
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): "gryfsmart/monitoring",
+    vol.Required("entry"): vol.All(str, vol.Length(min=1, max=128)),
+    vol.Required("action"): vol.In(["status", "enable", "pause", "resume"]),
+    vol.Optional("token"): vol.All(str, vol.Length(max=128)),
+    vol.Optional("key"): vol.All(str, vol.Length(max=128)),
+})
+@websocket_api.async_response
+async def monitoring_command(hass, connection, message):
+    if not connection.user.is_admin:
+        connection.send_error(message["id"], "unauthorized", "Wymagany jest administrator HA.")
+        return
+    try:
+        result = await hass.data[MONITOR].handle(connection.user, message)
+    except CloudError as error:
+        connection.send_error(message["id"], error.code, str(error))
+    except MonitoringError as error:
+        connection.send_error(message["id"], "monitoring_error", str(error))
+    except Exception:
+        connection.send_error(message["id"], "monitoring_error", "Nie udało się potwierdzić operacji GRYF360.")
+    else:
+        connection.send_result(message["id"], result)
 
 
 def network_summary(entry_id, entry, hub, diagnostics=None):

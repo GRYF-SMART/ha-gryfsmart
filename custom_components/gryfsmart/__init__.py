@@ -20,9 +20,11 @@ from .commands import CATALOG
 from .const import DOMAIN, PLATFORMS
 from .firmware import FirmwareManager
 from .legacy import validate_legacy, validate_legacy_modules
+from .monitoring import MONITOR, Monitoring
 from .panel import register, unregister
 from .project_names import apply_labels
 from .protocol import ProtocolError
+from .reporting import report_once
 from .system import sync_names
 
 _LOGGER = logging.getLogger(__name__)
@@ -37,6 +39,11 @@ CONFIG_SCHEMA = vol.Schema({vol.Optional(DOMAIN): _legacy_schema}, extra=vol.ALL
 
 
 async def async_setup(hass, config):
+    legacy = config.get("gryf360_pilot")
+    pilot = legacy.get("entry_id", "auto") if isinstance(legacy, dict) else None
+    store = Store(hass, 1, MONITOR, private=True, atomic_writes=True)
+    hass.data[MONITOR] = Monitoring(hass, store, report_once, pilot)
+    await hass.data[MONITOR].load()
     if DOMAIN in config:
         hass.async_create_task(hass.config_entries.flow.async_init(
             DOMAIN, context={"source": "import"}, data=config[DOMAIN]
@@ -248,6 +255,7 @@ class GryfHub:
             pass
 
     async def stop(self):
+        await self.hass.data[MONITOR].detach(self)
         if self.audit_task:
             self.audit_task.cancel()
             await asyncio.gather(self.audit_task, return_exceptions=True)
@@ -263,6 +271,8 @@ class GryfHub:
 
 
 async def async_remove_entry(hass, entry):
+    if MONITOR in hass.data:
+        await hass.data[MONITOR].remove(entry.entry_id)
     await Store(hass, 1, f"gryfsmart_errors_{entry.entry_id}").async_remove()
 
 
@@ -289,6 +299,7 @@ async def async_setup_entry(hass, entry):
     entry.async_on_unload(hass.bus.async_listen_once(EVENT_HOMEASSISTANT_STOP, stop_bridge))
     # A background task does not hold HA startup open for this permanent loop.
     hub.task = entry.async_create_background_task(hass, hub.run(), "gryfsmart-monitor")
+    hass.data[MONITOR].attach(hub)
     return True
 
 

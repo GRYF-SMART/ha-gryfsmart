@@ -10,7 +10,7 @@ class GryfCloudProjects extends HTMLElement {
     if(value===this._entry)return;
     this._entry=value;
     this.clearPreview();
-    if(this.started){this.controls();this.status("Wybrano inną instalację. Pobierz podgląd projektu przed importem lub edycją.");}
+    if(this.started){this.monitoring=false;this.q(".monitor-guide").hidden=true;this.controls();this.status("Wybrano inną instalację. Pobierz podgląd projektu przed importem lub edycją.");}
   }
   get entry() { return this._entry; }
   get currentPreview() { return this.preview ? {...this.preview,modules:this.preview.modules.map(module=>({...module}))} : null; }
@@ -29,7 +29,8 @@ class GryfCloudProjects extends HTMLElement {
       ul{padding-left:22px;line-height:1.6}.primary{background:var(--primary-color,#713b87);color:var(--text-primary-color,white)}[hidden]{display:none!important}
     </style>
     <h3>Projekt z chmury GRYFSMART</h3>
-    <p class="hint">Wczytaj jeden projekt, aby użyć jego nazw i pomieszczeń w wybranej powyżej instalacji HA oraz pracować na nim w edytorze reguł. Pobranie podglądu nie zmienia instalacji ani pliku w chmurze.</p>
+    <p class="monitor-guide" hidden></p>
+    <p class="hint">Wczytaj projekt, aby włączyć monitoring GRYF360, zaimportować nazwy i pomieszczenia lub edytować reguły. Sam podgląd nie zmienia instalacji ani pliku w chmurze.</p>
     <div class="login-block">
       <p class="hint">Użyj loginu lub e-maila i hasła konta chmury GRYFSMART. To osobne dane od konta Home Assistant. Logowanie przez Google nie jest dostępne w tym panelu. Użyj konta z loginem i hasłem.</p>
       <div class="grid"><label>Login lub e-mail chmury<input class="login" autocomplete="username" autocapitalize="none" spellcheck="false" aria-label="Login lub e-mail chmury"></label>
@@ -45,6 +46,7 @@ class GryfCloudProjects extends HTMLElement {
       <p class="hint">Sesja chmury jest tymczasowa. Hasło i token logowania nie są zapisywane przez ten panel na urządzeniu.</p>
       <button class="preview-load">Pobierz podgląd</button>
       <div class="preview" hidden><h4>Wczytany projekt</h4><p class="preview-title"></p><p class="preview-counts"></p><ul class="preview-modules"></ul>
+        <div class="monitor"></div>
         <p class="hint">Import poniżej zapisuje w HA wyłącznie nazwy i przypisania pomieszczeń. Zapis reguł w module lub nowej wersji projektu to osobna czynność w edytorze.</p>
         <button class="import primary">Importuj nazwy i pomieszczenia do HA</button>
       </div>
@@ -54,7 +56,8 @@ class GryfCloudProjects extends HTMLElement {
       this.q(".password").value="";
       if(!login||!password)throw new Error("Podaj login lub e-mail oraz hasło chmury GRYFSMART.");
       this.session(await this.api("login",{login,password}));
-      this.status("Zalogowano do chmury. Pobierz listę projektów.");
+      if(this.monitoring)await this.loadProjects(false);
+      else this.status("Zalogowano do chmury. Pobierz listę projektów.");
     },"Logowanie do chmury…");
     this.q(".sign-out").onclick=()=>this.run(async()=>{
       try { await this.api("logout"); }
@@ -79,7 +82,7 @@ class GryfCloudProjects extends HTMLElement {
         this.status("Wybór zmienił się podczas pobierania. Pobierz podgląd ponownie.");return;
       }
       this.openPreview(result,{entry,project:project.local_uuid});
-      this.status("Podgląd projektu gotowy. Możesz zaimportować nazwy i pomieszczenia do HA.");
+      this.status("Podgląd gotowy. Monitoring GRYF360 i import nazw włączasz osobno.");
     },"Pobieranie podglądu projektu…");
     this.q(".import").onclick=()=>this.run(async()=>{
       const preview=this.currentPreview;
@@ -94,6 +97,17 @@ class GryfCloudProjects extends HTMLElement {
       this.session(await this.api("status"));
       this.status(this.signedIn?"Sesja chmury gotowa. Pobierz listę projektów.":"Zaloguj się do chmury GRYFSMART, aby wybrać projekt.");
     },"Sprawdzanie sesji chmury…");
+  }
+  focusMonitoring() {
+    this.monitoring=true;
+    const guide=this.q(".monitor-guide");
+    guide.textContent=`GRYF360 · ${this.entryTitle || this.entry}. Wybierz projekt i pobierz podgląd najnowszej wersji. Potem wybierz „Włącz monitoring”.`;
+    guide.hidden=false;
+    if(this.signedIn&&!this.busy&&!this.projects.length)
+      void this.run(()=>this.loadProjects(false),"Pobieranie listy projektów…");
+    const active=this.q(".monitor gryfsmart-monitoring");
+    (active||this).scrollIntoView({block:"start"});
+    if(!active)this.q(this.signedIn?".project":".login").focus({preventScroll:true});
   }
   async api(action,data={}) {
     let timer;
@@ -148,6 +162,11 @@ class GryfCloudProjects extends HTMLElement {
     for(const version of result.versions||[])if(!this.versions.some(item=>item.revision===version.revision))this.versions.push(version);
     this.nextVersions=result.next_before_revision??null;
     this.fillVersions(more?selected:"");
+    if(this.monitoring&&!more&&this.versions.some(v=>v.revision===project.current_revision)){
+      this.q(".revision").value=String(project.current_revision);
+      this.status("Wybrano najnowszą wersję. Pobierz podgląd, aby sprawdzić moduły.");
+      return;
+    }
     this.status(this.versions.length?"Wybierz wersję i pobierz podgląd projektu.":"Projekt nie ma dostępnych wersji.");
   }
   option(select,value,text) {const option=document.createElement("option");option.value=String(value);option.textContent=String(text);select.append(option);}
@@ -166,7 +185,7 @@ class GryfCloudProjects extends HTMLElement {
   clearVersions() {this.versions=[];this.nextVersions=null;this.clearPreview();if(this.started)this.fillVersions();}
   clearPreview() {
     const hadPreview=Boolean(this.preview);this.preview=null;this.namesImported=false;clearTimeout(this.previewTimer);
-    if(this.started)this.q(".preview").hidden=true;
+    if(this.started){this.q(".preview").hidden=true;this.q(".monitor").replaceChildren();}
     if(hadPreview)this.dispatchEvent(new CustomEvent("cloud-project-cleared",{bubbles:true,composed:true}));
   }
   openPreview(data,context) {
@@ -176,6 +195,9 @@ class GryfCloudProjects extends HTMLElement {
     const list=this.q(".preview-modules");list.replaceChildren();
     for(const module of this.preview.modules){const item=document.createElement("li");item.textContent=`ID ${module.id} · ${module.model}${module.name?" · "+module.name:""}`;list.append(item);}
     this.q(".preview").hidden=false;
+    const monitor=document.createElement("gryfsmart-monitoring");
+    monitor.context={owner:this,entry:this.entry,title:this.entryTitle||this.entry,preview:this.preview};
+    this.q(".monitor").replaceChildren(monitor);
     clearTimeout(this.previewTimer);
     this.previewTimer=setTimeout(()=>{this.clearPreview();this.controls();this.status("Podgląd projektu wygasł. Pobierz go ponownie przed edycją lub importem.",true);},600000);
     this.controls();
