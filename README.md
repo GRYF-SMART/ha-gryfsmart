@@ -1,16 +1,25 @@
 # GRYFSMART dla Home Assistant
 
-**[Pobierz najnowszą integrację 0.3.23 ZIP](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.23/GRYFSMART-HomeAssistant-0.3.23.zip)**
+**[Pobierz najnowszą integrację 0.3.24 ZIP](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.24/GRYFSMART-HomeAssistant-0.3.24.zip)**
 
 | Wersja | Data publikacji | Pobieranie | Zmiany |
 |---|---|---|---|
+| **0.3.24** | 2026-12-27 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.24/GRYFSMART-HomeAssistant-0.3.24.zip) | W panelu GRYFEXPERT można włączyć monitoring GRYF360 bez edycji YAML. Wybierz połączenie, zaloguj się do chmury GRYFSMART i otwórz podgląd najnowszej wersji projektu. Sprawdź nazwę i moduły, a następnie wybierz Włącz monitoring. Przy istniejącym kluczu wybierz Mam już klucz. Weryfikacja obejmuje projekt i konto. Dotychczasowy pilotaż YAML ma zabezpieczenie… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.24) |
 | **0.3.23** | 2026-12-23 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.23/GRYFSMART-HomeAssistant-0.3.23.zip) | GRYFSMART Home Assistant 0.3.23 — wykrywanie wejść, reguły i historia błędów Nasłuch wejść w HA i przejście do wolnej reguły urządzenia lub projektu chmurowego. Test fizycznych wyjść podczas edycji reguły. Dla projektu z chmury test wymaga osobnego włączenia. [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.23) |
 | **0.3.19** | 2026-12-15 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.19/GRYFSMART-HomeAssistant-0.3.19.zip) | GRYFSMART Home Assistant 0.3.19 — projekty chmury GRYFSMART w panelu HA. Logowanie loginem lub adresem e-mail i hasłem do tego samego konta chmury co GRYFEXPERT. Sesja jest przypisana do administratora HA, przechowywana w pamięci backendu i ważna do 15 minut. Hasło jest używane tylko przy logowaniu; Google OAuth nie jest obsługiwane w HA. Lista projektów i… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.19) |
-| **0.3.18** | 2026-12-04 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.18/GRYFSMART-HomeAssistant-0.3.18.zip) | GRYFSMART Home Assistant 0.3.18 — GRYFEXPERT w panelu HA i migracja starej konfiguracji YAML. Panel administracyjny GRYFEXPERT działa w Home Assistant i korzysta z istniejącego połączenia integracji. Udostępnia obsługiwane przez panel ustawienia modułów i aktualizacje Flash bez uruchamiania programu Windows. Import starszej konfiguracji YAML zachowuje… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.18) |
 
 ## Konfiguracja modułów przez Home Assistant
 
-Integracja GRYFSMART 0.3.23 udostępnia natywny panel **GRYFEXPERT** w pasku bocznym Home Assistant, pod adresem `/gryfexpert`, oraz projekty chmury GRYFSMART. Konfiguracja nazw i reguł, import nazw/grup projektu, diagnostyka połączenia i aktualizacja Flash działają w przeglądarce bez uruchamiania programu Windows. Pełny konfigurator Windows 0.5.94 może dodatkowo korzystać z mostu HA. Dotychczasowy adres `/gryfsmart-config` pozostaje zgodnym aliasem.
+Integracja GRYFSMART 0.3.24 udostępnia panel **GRYFEXPERT** w pasku bocznym Home Assistant pod adresem `/gryfexpert`. Nazwy, import pomieszczeń, reguły, diagnostyka, monitoring i aktualizacja Flash działają w przeglądarce. GRYFEXPERT dla Windows może dodatkowo korzystać z mostu HA. Dotychczasowy adres `/gryfsmart-config` pozostaje zgodnym aliasem.
+
+### Monitoring GRYF360 · 0.3.24
+
+1. Po aktualizacji integracji przez HACS uruchom Home Assistant ponownie i odśwież panel. Jako administrator otwórz **GRYFEXPERT**. W sekcji **GRYF360** przy właściwym połączeniu kliknij **Wybierz projekt w chmurze**.
+2. Zaloguj się do chmury GRYFSMART kontem właściciela projektu. Wybierz **Pobierz listę projektów**, wskaż inwestycję i otwórz **Pobierz podgląd** najnowszej wersji. Sprawdź nazwę instalacji i wszystkie moduły.
+3. Dla nowego projektu kliknij **Włącz monitoring** i potwierdź. Jeżeli klucz dla tej inwestycji już powstał w aplikacji, wybierz **Mam już klucz**, wklej go i kliknij **Połącz z kluczem**. Nie trzeba edytować plików YAML ani restartować HA po powiązaniu.
+4. Sprawdź czas potwierdzonego raportu i pełnego skanu. W [GRYF360](https://retusz.home.pl/gryf360/app/) zaloguj się na to samo konto. Na telefonie w **Konto** włącz powiadomienia i wybierz **Wyślij test**.
+
+Monitoring jest dobrowolny. Po włączeniu Home Assistant przekazuje do GRYF360 stan połączenia, ID, modele, wersje firmware, dostępność oraz dostępne liczniki restartów. Po wylogowaniu z chmury raportowanie działa dalej. Wybierz **Wstrzymaj monitoring**, aby je zatrzymać. Szczegóły zapisania klucza i zmiany listy modułów znajdziesz w [instrukcji chmury](CLOUD.md).
 
 ### Zdalne programowanie w GRYFEXPERT · 0.3.23
 
