@@ -1,12 +1,12 @@
 # GRYFSMART dla Home Assistant
 
-**[Pobierz najnowszą integrację 0.3.24 ZIP](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.24/GRYFSMART-HomeAssistant-0.3.24.zip)**
+**[Pobierz najnowszą integrację 0.3.26 ZIP](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.26/GRYFSMART-HomeAssistant-0.3.26.zip)**
 
 | Wersja | Data publikacji | Pobieranie | Zmiany |
 |---|---|---|---|
+| **0.3.26** | 2026-12-29 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.26/GRYFSMART-HomeAssistant-0.3.26.zip) | Home Assistant wykrywa bramki ETH0606T i ETH Mini 0404T w sieci lokalnej. Wyszukiwanie UDP odczytuje ustawienia bez zmiany adresów urządzeń. Każda gałąź ma własne połączenie. Moduły o takim samym ID na różnych gałęziach pozostają rozdzielone. ETH Mini 0404T udostępnia cztery wyjścia i cztery kanały temperatury. Wykrywanie UDP wymaga firmware Mini od wersji… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.26) |
 | **0.3.24** | 2026-12-27 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.24/GRYFSMART-HomeAssistant-0.3.24.zip) | W panelu GRYFEXPERT można włączyć monitoring GRYF360 bez edycji YAML. Wybierz połączenie, zaloguj się do chmury GRYFSMART i otwórz podgląd najnowszej wersji projektu. Sprawdź nazwę i moduły, a następnie wybierz Włącz monitoring. Przy istniejącym kluczu wybierz Mam już klucz. Weryfikacja obejmuje projekt i konto. Dotychczasowy pilotaż YAML ma zabezpieczenie… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.24) |
 | **0.3.23** | 2026-12-23 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.23/GRYFSMART-HomeAssistant-0.3.23.zip) | GRYFSMART Home Assistant 0.3.23 — wykrywanie wejść, reguły i historia błędów Nasłuch wejść w HA i przejście do wolnej reguły urządzenia lub projektu chmurowego. Test fizycznych wyjść podczas edycji reguły. Dla projektu z chmury test wymaga osobnego włączenia. [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.23) |
-| **0.3.19** | 2026-12-15 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.19/GRYFSMART-HomeAssistant-0.3.19.zip) | GRYFSMART Home Assistant 0.3.19 — projekty chmury GRYFSMART w panelu HA. Logowanie loginem lub adresem e-mail i hasłem do tego samego konta chmury co GRYFEXPERT. Sesja jest przypisana do administratora HA, przechowywana w pamięci backendu i ważna do 15 minut. Hasło jest używane tylko przy logowaniu; Google OAuth nie jest obsługiwane w HA. Lista projektów i… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.19) |
 
 ## Konfiguracja modułów przez Home Assistant
 
