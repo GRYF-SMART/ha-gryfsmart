@@ -28,6 +28,10 @@ def queries(m):
     a = m.id
     yield Query("identity", f"AT+Find={a}", "AT+Find")
     if m.mini:
+        if m.mini_io:
+            yield Query("outputs", f"AT+GetOut={a}", "O")
+            for n in range(1, m.temperatures + 1):
+                yield Query("temperatures", csv("ReadTemp", a, n), "T", n)
         return
     if not m.old:
         yield Query("inputs", f"AT+GetInputs={a}", "I")
@@ -154,7 +158,16 @@ async def attempt(client, module, query, attempts=None):
 
     try:
         with client.monitor.track(address, query.command, attempts):
-            line = await client.request(query.command, accept, tracked=True)
+            try:
+                line = await client.request(query.command, accept, tracked=True)
+            except ProtocolError as error:
+                # The Mini replies with RuleERROR when a probe has no valid sample.
+                if not (module.mini_io and query.key == "temperatures" and str(error) == f"RuleERROR={address}"):
+                    raise
+                forget(state, query)
+                health.failed.discard(query)
+                client.on_change()
+                return True
             if query.key == "identity":
                 try:
                     actual = find(line)
@@ -162,7 +175,8 @@ async def attempt(client, module, query, attempts=None):
                     state.mismatch = True
                     state.online = False
                     raise
-                if actual is None or actual.id != address or actual.model != module.model:
+                if (actual is None or actual.id != address or actual.model != module.model
+                        or actual.mini_io != module.mini_io):
                     state.mismatch = True
                     state.online = False
                     raise ProtocolError("Inny model lub adres")

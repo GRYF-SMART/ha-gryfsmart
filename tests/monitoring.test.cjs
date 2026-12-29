@@ -63,6 +63,8 @@ async function setup(browser) {
   });
   const cloud = page.locator("gryfsmart-cloud-projects");
   const cards = page.locator("#connections gryfsmart-monitoring");
+  await page.locator("#connections .branch-head").first().click();
+  await page.locator("#connections .branch-head").nth(1).click();
   const main = cards.nth(1);
   const preview = cloud.locator("gryfsmart-monitoring");
   await button(main,"Wybierz projekt w chmurze").click();

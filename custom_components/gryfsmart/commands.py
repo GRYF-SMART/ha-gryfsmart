@@ -47,9 +47,11 @@ def validate_schedule(values):
 
 def build(module, name, parameters):
     spec = CATALOG["commands"].get(name)
-    if spec is None or module.model not in spec["models"]:
+    model = "ETH-Mini-0404T" if module.mini_io else module.model
+    if spec is None or model not in spec["models"]:
         raise ProtocolError(f"{name}: komenda niedostępna dla {module.model}")
-    if int(module.firmware) < CATALOG["current_firmware"][module.model]:
+    minimum = spec.get("minimum", {}).get(model, CATALOG["current_firmware"][model])
+    if not module.mini_io and int(module.firmware) < minimum:
         raise ProtocolError("Zaawansowane komendy wymagają aktualnej wersji firmware z katalogu")
     if (
         not isinstance(parameters, list)
@@ -67,6 +69,17 @@ def build(module, name, parameters):
         parameters = [parameters[0], parameters[1].upper()]
     elif any(type(v) is not int or not -2147483648 <= v <= 4294967295 for v in parameters):
         raise ProtocolError("Parametry muszą być liczbami całkowitymi")
+    if name == "SetOut" and (
+        len(parameters) != module.outputs or any(action not in range(4) for action in parameters)
+    ):
+        raise ProtocolError("SetOut wymaga jednej akcji od 0 do 3 na każde wyjście")
+    if name == "ReadTemp" and not 1 <= parameters[0] <= module.temperatures:
+        raise ProtocolError("Nieprawidłowy numer czujnika temperatury")
+    if name == "Pulse" and module.mini_io and (
+        not 1 <= parameters[0] <= 4 or not 0 <= parameters[1] <= 65535
+        or (len(parameters) == 3 and parameters[2] not in (0, 1))
+    ):
+        raise ProtocolError("Nieprawidłowe wyjście, czas impulsu lub opcja restartu")
     if name == "RuleTime":
         validate_schedule(parameters[1:])
     if (

@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-from .const import PROFILES, TRANSPARENT_FIRMWARE
+from .const import MINI_MODELS, PROFILES, TRANSPARENT_FIRMWARE
 
 
 class ProtocolError(Exception):
@@ -38,13 +38,32 @@ class Module:
                 f"{self.model} ID {self.id}: firmware {self.firmware}; minimum {PROFILES[self.model][4]}"
             )
 
+        if self.mini_io and self.id != 1:
+            raise ProtocolError("ETH Mini 0404T musi mieć ID 1 na początku gałęzi")
+
+    @property
+    def mini_io(self):
+        return self.mini and (self.model != "ETH-Mini-GATE" or int(self.firmware) >= 9)
+
+    @property
+    def registry_model(self):
+        # Keep the existing HA device and entity IDs when upgrading Mini firmware.
+        return "ETH-Mini-GATE" if self.mini else self.model
+
+    @property
+    def display_model(self):
+        return "ETH Mini 0404T" if self.mini_io else self.model
+
+    def labels_match(self, model):
+        return model == self.model or (self.mini_io and model in MINI_MODELS)
+
     @property
     def inputs(self):
         return PROFILES[self.model][0]
 
     @property
     def outputs(self):
-        return PROFILES[self.model][1]
+        return 4 if self.mini_io else PROFILES[self.model][1]
 
     @property
     def shutters(self):
@@ -52,7 +71,7 @@ class Module:
 
     @property
     def temperatures(self):
-        return PROFILES[self.model][3]
+        return 4 if self.mini_io else PROFILES[self.model][3]
 
     @property
     def thermostats(self):
@@ -84,11 +103,11 @@ class Module:
 
     @property
     def gateway(self):
-        return self.model in ("ETH0606T", "ETH-Mini-GATE")
+        return self.model == "ETH0606T" or self.mini
 
     @property
     def mini(self):
-        return self.model == "ETH-Mini-GATE"
+        return self.model in MINI_MODELS
 
     @property
     def remote_slots(self):
@@ -339,6 +358,10 @@ class StateStore:
         elif prefix == "T":
             if len(values) not in (3, 4) or not 1 <= values[1] <= module.temperatures:
                 return None
+            if module.mini_io and len(values) == 3 and values[2] == -1270:
+                state.temperatures.pop(values[1], None)
+                state.last_seen, state.online = time.monotonic(), True
+                return address, events, details
             if len(values) == 3:
                 temperature = values[2] / 10
             else:

@@ -10,6 +10,7 @@ from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import SupportsResponse
 from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import service
 from homeassistant.helpers.storage import Store
 
@@ -19,6 +20,7 @@ from .client import GryfClient, ServiceBusy
 from .commands import CATALOG
 from .const import DOMAIN, PLATFORMS
 from .firmware import FirmwareManager
+from .gateways import COMMON_MAC, bound_mac, manager, options, route
 from .legacy import validate_legacy, validate_legacy_modules
 from .monitoring import MONITOR, Monitoring
 from .panel import register, unregister
@@ -112,7 +114,9 @@ class GryfHub:
     def __init__(self, hass, entry):
         self.hass, self.entry = hass, entry
         self.listeners, self.event_listeners = set(), {}
-        self.client = GryfClient(dict(entry.data) | dict(entry.options), self.changed, self.event)
+        self.entry_settings = options(entry)
+        self.client = GryfClient(dict(self.entry_settings), self.changed, self.event)
+        self.client.verify_gateway = manager(hass).verify
         self.task = None
         self.audit_task = None
         self.errors = Store(hass, 1, f"gryfsmart_errors_{entry.entry_id}")
@@ -190,19 +194,31 @@ class GryfHub:
 
     async def save_names(self, updates):
         async with self.names_lock:
-            merged = {key: {"model": value["model"], "names": dict(value["names"]), "groups": dict(value.get("groups", {}))}
-                      for key, value in self.saved_names.items()}
-            for address, record in updates.items():
-                old = merged.get(address, {})
-                names = dict(old.get("names", {})) if old.get("model") == record["model"] else {}
-                names.update(record["names"])
-                groups = record.get("groups", old.get("groups", {}) if old.get("model") == record["model"] else {})
-                merged[address] = {"model": record["model"], "names": names, "groups": groups}
+            merged = self.merged_names(updates)
             await self.name_store.async_save(merged)
-            self.saved_names = merged
-            apply_labels(self.client.modules, merged)
-            sync_names(self.hass, self.entry, self)
-            self.changed()
+            self.show_names(merged)
+
+    def merged_names(self, updates):
+        merged = {key: {"model": value["model"], "names": dict(value["names"]), "groups": dict(value.get("groups", {}))}
+                  for key, value in self.saved_names.items()}
+        for address, record in updates.items():
+            old = merged.get(address, {})
+            module = self.client.modules.get(int(address))
+            same = old.get("model") == record["model"] or (
+                module is not None and module.labels_match(old.get("model"))
+                and module.labels_match(record["model"])
+            )
+            names = dict(old.get("names", {})) if same else {}
+            names.update(record["names"])
+            groups = record.get("groups", old.get("groups", {}) if same else {})
+            merged[address] = {"model": record["model"], "names": names, "groups": groups}
+        return merged
+
+    def show_names(self, merged):
+        self.saved_names = merged
+        apply_labels(self.client.modules, merged)
+        sync_names(self.hass, self.entry, self)
+        self.changed()
 
     async def run(self):
         """Poll independently of push traffic; refresh moving covers every second."""
@@ -221,7 +237,7 @@ class GryfHub:
                             if expected is None or expected.model != direct.model:
                                 raise ProtocolError("Connected network changed; rescan modules")
                             saved_mac = self.client.settings.get("gateway_mac")
-                            if saved_mac and self.client.gateway_mac != saved_mac:
+                            if saved_mac and self.client.gateway_mac != saved_mac.lower():
                                 raise ProtocolError("Gateway MAC changed")
                             await self.refresh_names()
                             await self.client.refresh()
@@ -277,14 +293,37 @@ async def async_remove_entry(hass, entry):
 
 
 async def async_setup_entry(hass, entry):
+    manager(hass).start()
     hub = GryfHub(hass, entry)
     try:
         await hub.start()
+        root = hub.client.modules.get(1)
+        mac = hub.client.gateway_mac
+        if root and root.gateway and route(hub.entry_settings) and mac and mac != COMMON_MAC:
+            if any(other is not entry and bound_mac(other) == mac
+                   for other in hass.config_entries.async_entries(DOMAIN)):
+                raise ProtocolError("Bramka należy do innej gałęzi.")
+            if not hub.entry_settings.get("gateway_mac") or not hub.entry_settings.get("gateway_model"):
+                # Legacy UUIDs form part of every entity ID. Keep that namespace intact.
+                binding = {"gateway_mac": mac, "gateway_model": root.model}
+                hass.config_entries.async_update_entry(
+                    entry, data=dict(entry.data) | binding,
+                    options=(dict(entry.options) | binding) if entry.options else {},
+                )
+                hub.entry_settings.update(binding)
+                hub.client.settings.update(binding)
     except (OSError, TimeoutError, ProtocolError) as error:
         await hub.stop()
         raise ConfigEntryNotReady(str(error)) from error
     entry.runtime_data = hub
     try:
+        if root and root.gateway:
+            dr.async_get(hass).async_get_or_create(
+                config_entry_id=entry.entry_id,
+                identifiers={(DOMAIN, f"{entry.unique_id or entry.entry_id}_{root.registry_model}_1")},
+                name=root.names.get("module") or f"{root.display_model} ID 1",
+                manufacturer="GRYFSMART", model=root.display_model, sw_version=root.firmware,
+            )
         await register(hass, entry, hub)
         await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     except Exception:
@@ -304,7 +343,8 @@ async def async_setup_entry(hass, entry):
 
 
 async def _reload(hass, entry):
-    await hass.config_entries.async_reload(entry.entry_id)
+    if options(entry) != entry.runtime_data.entry_settings:
+        await hass.config_entries.async_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass, entry):

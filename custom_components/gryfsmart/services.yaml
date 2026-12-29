@@ -84,7 +84,7 @@ shutter_action:
 
 protocol_command:
   name: Komenda protokołu modułu
-  description: Zaawansowana komenda z katalogu 0.3.16. Podaj parametry bez ID i sumy kontrolnej; integracja dodaje je automatycznie. Wymaga aktualnego firmware. Operacje sieciowe, adresowanie i aktualizacja firmware wymagają GRYFEXPERT.
+  description: Wybierz komendę z katalogu i podaj parametry bez ID i sumy kontrolnej. Integracja doda je automatycznie. Wymaga aktualnego firmware. Operacje sieciowe, adresowanie i aktualizacja firmware wymagają GRYFEXPERT.
   fields:
     entry_id:
       name: Instalacja GRYFSMART

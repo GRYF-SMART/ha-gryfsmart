@@ -6,34 +6,57 @@
         "title": "Connect GRYFSMART",
         "description": "Choose Ethernet or RS-232. Modules and entities are discovered automatically without changing module addresses.",
         "menu_options": {
-          "ethernet": "Ethernet — ETH0606T",
+          "detected": "Discovered Ethernet gateways",
+          "ethernet": "Ethernet — ETH0606T / ETH Mini 0404T",
           "serial": "RS-232 / USB serial adapter"
         }
       },
       "ethernet": {
-        "title": "Ethernet — ETH0606T",
-        "description": "Enter the ETH address. Application TCP port: 5000. Disconnect other clients using this port.",
+        "title": "Ethernet — ETH0606T / ETH Mini 0404T",
+        "description": "Enter the gateway IP. Use TCP 5000 for ETH0606T or 5002 for ETH Mini 0404T. Mini accepts one TCP client at a time. Add a separate integration entry for each branch.",
         "data": {
           "host": "ETH IP address or hostname",
-          "port": "TCP port"
+          "port": "TCP port",
+          "branch_name": "Branch name"
         }
       },
       "serial": {
         "title": "RS-232 — Home Assistant serial port",
         "description": "Select the adapter attached to HA, or enter /dev/serial/by-id/… Settings: 115200, 8N1. Pass the adapter to the VM/container if applicable. Connect from logical port 0.",
         "data": {
-          "device": "RS-232 adapter port"
+          "device": "RS-232 adapter port",
+          "branch_name": "Branch name"
+        }
+      },
+      "detected": {
+        "title": "Ethernet gateways",
+        "description": "Choose a gateway with an individual MAC. Already configured, ambiguous and invalid devices skipped ({skipped}).",
+        "data": {
+          "gateway": "Gateway"
+        }
+      },
+      "confirm_gateway": {
+        "title": "Confirm gateway connection",
+        "description": "Model **{model}** · MAC **{mac}**\n\nPrevious address **{previous}** · proposed address **{destination}**.\n\nCheck the gateway before confirming. This updates the HA connection only. The device IP stays unchanged.",
+        "data": {
+          "branch_name": "Branch name"
         }
       }
     },
     "error": {
       "cannot_connect": "Cannot connect. Check the address, port, wiring and whether another application is using the connection.",
-      "firmware_required": "Update module firmware: ETH ≥25, R0808 ≥25, R0806T ≥27, S0804 ≥27, OLD ≥4."
+      "firmware_required": "Update module firmware: ETH ≥25, R0808 ≥25, R0806T ≥27, S0804 ≥27, OLD ≥4.",
+      "confirm_failed": "Unable to confirm the MAC, model or TCP connection. Check gateway availability and search again."
     },
     "abort": {
       "already_configured": "This GRYFSMART connection is already configured.",
-      "invalid_legacy": "Cannot import the old GRYFSMART YAML configuration. Check port, module_count and channel lists."
-    }
+      "invalid_legacy": "Cannot import the old GRYFSMART YAML configuration. Check port, module_count and channel lists.",
+      "no_gateways": "No new gateways found. Check the LAN, MAC and UDP 5001 or select Ethernet manually.",
+      "invalid_gateway": "Gateway identity could not be verified.",
+      "busy": "The branch is still active or its configuration changed. Check the connection and search again.",
+      "ip_updated": "The existing branch address was updated."
+    },
+    "flow_title": "GRYFSMART · {name}"
   },
   "options": {
     "step": {
@@ -49,13 +72,15 @@
         "title": "Ethernet",
         "data": {
           "host": "ETH IP address or hostname",
-          "port": "TCP port"
+          "port": "TCP port",
+          "branch_name": "Branch name"
         }
       },
       "serial": {
         "title": "RS-232",
         "data": {
-          "device": "RS-232 adapter port"
+          "device": "RS-232 adapter port",
+          "branch_name": "Branch name"
         }
       },
       "expert": {

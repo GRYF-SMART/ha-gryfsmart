@@ -11,10 +11,12 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 
 from . import audit, project_rules, rules
+from .branch_import import branches_command
 from .cloud import CloudError, CloudManager
 from .cloud_editor import CloudEditor
 from .commands import CATALOG
 from .const import BAUDRATE, DEFAULT_PORT, VERSION
+from .gateways import connection_info, manager
 from .monitoring import MONITOR, MonitoringError
 from .polling import status
 from .project_names import name_value, project_labels
@@ -193,6 +195,7 @@ def network_summary(entry_id, entry, hub, diagnostics=None):
         "version": VERSION,
         "error_history": True,
         "connection": {
+            **connection_info(entry, hub, manager(hub.hass).devices),
             "transport": settings["connection"],
             "target": settings["device"] if serial else f"{settings['host']}:{settings.get('port', DEFAULT_PORT)}",
             "parameters": f"{BAUDRATE} · 8N1" if serial else "TCP",
@@ -448,9 +451,11 @@ async def refresh_names_command(hass, connection, message):
 
 @websocket_api.websocket_command({
     vol.Required("type"): "gryfsmart/names",
-    vol.Required("action"): vol.In(["list", "import", "rename"]),
+    vol.Required("action"): vol.In(["list", "import", "rename", "branches_preview", "branches_apply"]),
     vol.Optional("entry"): str,
     vol.Optional("project"): dict,
+    vol.Optional("mapping"): dict,
+    vol.Optional("token"): vol.All(str, vol.Length(min=32, max=32)),
     vol.Optional("module"): vol.All(int, vol.Range(min=1, max=35)),
     vol.Optional("channel"): vol.In([1, 2]),
     vol.Optional("name"): str,
@@ -466,7 +471,9 @@ async def names_command(hass, connection, message):
         return
     try:
         action = message["action"]
-        if action == "list":
+        if action in ("branches_preview", "branches_apply"):
+            result = await branches_command(hass, state, connection, message)
+        elif action == "list":
             result = [{"entry": entry_id, "title": entry.title, "modules": [
                 {"id": m.id, "model": m.model, "names": m.names, "thermostats": m.thermostats}
                 for m in hub.client.modules.values()]

@@ -43,6 +43,7 @@ class GryfClient:
         self.sequence = 0
         self.details = set()
         self.gateway_mac = None
+        self.verify_gateway = None
         self.pwm_tasks = {}
         self.closing = False
         self.service_active = False
@@ -238,7 +239,15 @@ class GryfClient:
                 async with asyncio.timeout(timeout):
                     self.writer.write((command + "\r").encode("ascii"))
                     await self.writer.drain()
-                    result = await future
+                    try:
+                        result = await future
+                    except ProtocolError as error:
+                        # An unconnected Mini probe returns a valid negative reply.
+                        success = (
+                            command.startswith("AT+ReadTemp=") and address in self.modules
+                            and self.modules[address].mini_io and str(error) == f"RuleERROR={address}"
+                        )
+                        raise
                     success = True
                     if address in self.modules:
                         self.health[address].success(time.monotonic() - started)
@@ -261,12 +270,15 @@ class GryfClient:
         module = find(line)
         if module is None:
             raise ProtocolError("No supported GRYFSMART module")
+        self.gateway_mac = None
         if module.model == "ETH0606T":
             net = await self.request("AT+Net=1", lambda value: value.startswith("NET=1,MAC="))
             match = re.search(r"MAC=([0-9A-Fa-f:]{17})(?:,|$)", net)
             if not match:
                 raise ProtocolError("Missing gateway MAC address")
             self.gateway_mac = match[1].lower()
+        if self.verify_gateway:
+            await self.verify_gateway(self, module)
         return module
 
     async def discover(self):
@@ -286,6 +298,8 @@ class GryfClient:
                 # End the scan on the first missing response, at two seconds.
                 break
             module = chain(line, sequence, hop + 1)
+            if module.mini_io:
+                raise ProtocolError("ETH Mini 0404T może występować tylko na początku gałęzi")
             if module.id in found:
                 if (
                     hop == 0
@@ -359,6 +373,10 @@ class GryfClient:
             if prefix not in accepted or not (body == str(address) or body.startswith(f"{address},")):
                 return False
             if name == "Find" and not re.fullmatch(r"AT\+Find=\d+,\d+,[A-Za-z0-9-]+", line):
+                return False
+            if name == "ReadTemp" and (
+                not body.startswith(f"{address},{parameters[0]},") or self.store.apply(line) is None
+            ):
                 return False
             if name == "GetOut" and self.store.apply(line) is None:
                 return False

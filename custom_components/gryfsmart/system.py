@@ -36,7 +36,7 @@ def module_entities(hass, entry, hub):
     """Match stable IDs, never mutable display names or entity_id slugs."""
     namespace = entry.unique_id or entry.entry_id
     prefixes = {
-        f"{namespace}_{module.model}_{module.id}_": module for module in hub.client.modules.values()
+        f"{namespace}_{module.registry_model}_{module.id}_": module for module in hub.client.modules.values()
     }
     legacy = {}
     for kind in KINDS:
@@ -72,7 +72,7 @@ def sync_names(hass, entry, hub):
             updated_devices.add(entity.device_id)
             device = devices.async_get(entity.device_id)
             if device:
-                name = label(module, "module", f"{module.model} ID {module.id}")
+                name = label(module, "module", f"{module.display_model} ID {module.id}")
                 if device.name != name:
                     devices.async_update_device(device.id, name=name)
 
@@ -93,7 +93,7 @@ def system_entities(hass, entries, user):
             module_name = (device.name_by_user if device else None) or label(
                 module,
                 "module",
-                (device.name if device else None) or f"{module.model} ID {module.id}",
+                (device.name if device else None) or f"{module.display_model} ID {module.id}",
             )
             section = SECTIONS.get(entity.domain, "Diagnostyka")
             if key.startswith("temperature_"):
@@ -110,7 +110,7 @@ def system_entities(hass, entries, user):
             )
             channel = key.rsplit("_", 1)[-1]
             saved = getattr(hub, "saved_names", {}).get(str(module.id), {})
-            group = saved.get("groups", {}).get(key) if saved.get("model") == module.model else None
+            group = saved.get("groups", {}).get(key) if module.labels_match(saved.get("model")) else None
             result.append(
                 {
                     "entry": entry_id,

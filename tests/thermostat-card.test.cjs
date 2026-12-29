@@ -46,7 +46,14 @@ test('thermostat ON/OFF/AUTO, ECO, names and card editor', async () => {
     await page.evaluate(()=>{
       window.requests=[];
       window.names=document.createElement('gryfsmart-names-editor');
-      names.hass={async callWS(message){requests.push(message);if(message.action==='list')return [{entry:'hub',title:'Dom',modules:[{id:2,model:'R0806T',thermostats:2,names:{thermostat_1:'Podłoga'}}]}];return {count:3};}};
+      names.hass={async callWS(message){
+        requests.push(message);
+        const entries=[{entry:'hub',title:'Dom',modules:[{id:2,model:'R0806T',thermostats:2,names:{thermostat_1:'Podłoga'}}]}];
+        if(message.action==='list')return entries;
+        if(message.action==='branches_preview')return {entries,ready:true,token:'legacy-token',count:3,
+          branches:[{name:'Projekt bez gałęzi',id:'legacy',entry:'hub',count:3,reason:'Przypisano ręcznie',modules:1,candidates:['hub']}]};
+        return {count:3,branches:1};
+      }};
       document.body.replaceChildren(names);
     });
     await page.getByRole('button',{name:'Zapisz nazwę w HA'}).waitFor();
@@ -54,10 +61,15 @@ test('thermostat ON/OFF/AUTO, ECO, names and card editor', async () => {
     await page.getByRole('button',{name:'Zapisz nazwę w HA'}).click();
     assert.equal(await page.evaluate(()=>requests.find(m=>m.action==='rename').name),'Grzejnik');
     await page.locator('input[type=file]').setInputFiles({name:'dom.gryf.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({roomGroups:[{id:'salon',name:'Salon',icon:'🛋️'}],devices:[{id:2,model:'R0806T',regulatorNames:['A','B'],pwmGroup:'salon',configuration:{rules:[{enabled:true}]}}]}))});
-    await page.getByRole('button',{name:'Importuj nazwy i grupy z projektu'}).click();
-    await page.waitForFunction(()=>requests.some(m=>m.action==='import'));
+    await page.getByRole('button',{name:'Pokaż podgląd importu'}).click();
+    await page.getByRole('button',{name:'Zatwierdź import do HA'}).waitFor();
+    assert.equal(await page.evaluate(()=>requests.some(m=>m.action==='branches_apply')),false);
+    await page.getByRole('button',{name:'Zatwierdź import do HA'}).click();
     await page.getByRole('status').filter({hasText:'Zaimportowano 3 nazw oraz przypisania grup'}).waitFor();
-    const imported=await page.evaluate(()=>requests.find(m=>m.action==='import'));
+    const imported=await page.evaluate(()=>requests.find(m=>m.action==='branches_preview'));
+    assert.deepEqual(imported.mapping,{legacy:'hub'});
+    assert.deepEqual(await page.evaluate(()=>requests.find(m=>m.action==='branches_apply')),
+      {type:'gryfsmart/names',action:'branches_apply',token:'legacy-token'});
     assert(!Object.hasOwn(imported.project.devices[0],'configuration'));
     assert.deepEqual(imported.project.devices[0].regulatornames,['A','B']);
     assert.equal(imported.project.roomgroups[0].id,'salon');

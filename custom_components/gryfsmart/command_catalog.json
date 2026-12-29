@@ -8,7 +8,8 @@
     "R0806T-OLD": 11,
     "S0804-OLD": 2,
     "R0808-STM": 4,
-    "ETH-Mini-GATE": 4
+    "ETH-Mini-GATE": 4,
+    "ETH-Mini-0404T": 10
   },
   "max_id": 35,
   "max_line": 199,
@@ -22,7 +23,8 @@
         "R0806T-OLD",
         "S0804-OLD",
         "R0808-STM",
-        "ETH-Mini-GATE"
+        "ETH-Mini-GATE",
+        "ETH-Mini-0404T"
       ],
       "checksum": "none",
       "parameters": [
@@ -149,7 +151,8 @@
         "R0808",
         "ETH0606T",
         "R0806T-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "ETH-Mini-0404T"
       ],
       "checksum": "none",
       "parameters": [
@@ -184,16 +187,17 @@
         "R0808",
         "ETH0606T",
         "R0806T-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "ETH-Mini-0404T"
       ],
       "checksum": "none",
       "parameters": [
-        6,
+        4,
         8
       ],
       "reply": "RuleOK",
       "mutation": true,
-      "arguments": "akcja1,…,akcja6 lub akcja8 (0 bez zmian, 1 ON, 2 OFF, 3 toggle)"
+      "arguments": "akcje wszystkich wyjść (4 dla ETH Mini 0404T, 6 lub 8 dla pozostałych), 0 bez zmian, 1 ON, 2 OFF, 3 toggle"
     },
     "Pulse": {
       "models": [
@@ -201,7 +205,8 @@
         "R0808",
         "ETH0606T",
         "R0806T-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "ETH-Mini-0404T"
       ],
       "checksum": "none",
       "parameters": [
@@ -674,8 +679,11 @@
     },
     "ReadTemp": {
       "models": [
+        "R0806T",
         "R0808",
-        "R0808-STM"
+        "ETH0606T",
+        "R0808-STM",
+        "ETH-Mini-0404T"
       ],
       "checksum": "sum",
       "parameters": [
@@ -684,7 +692,11 @@
       ],
       "reply": "T",
       "mutation": false,
-      "arguments": "czujnik"
+      "arguments": "czujnik",
+      "minimum": {
+        "R0806T": 40,
+        "ETH0606T": 38
+      }
     },
     "TempScan": {
       "models": [

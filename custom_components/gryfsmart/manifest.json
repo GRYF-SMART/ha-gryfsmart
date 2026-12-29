@@ -12,11 +12,12 @@
   "requirements": [
     "pyserial-asyncio-fast==0.16"
   ],
-  "version": "0.3.24",
+  "version": "0.3.26",
   "dependencies": [
     "frontend",
     "http",
     "panel_custom",
-    "websocket_api"
+    "websocket_api",
+    "network"
   ]
 }

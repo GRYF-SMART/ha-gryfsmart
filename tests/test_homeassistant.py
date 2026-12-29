@@ -51,6 +51,92 @@ class HomeAssistantTests(unittest.IsolatedAsyncioTestCase):
         await self.hass.async_stop()
         self.folder.cleanup()
 
+    async def test_gateway_discovery_and_registered_branch_move(self):
+        from unittest.mock import AsyncMock, patch
+
+        from homeassistant.data_entry_flow import FlowResultType
+        from homeassistant.helpers import device_registry as dr
+        from homeassistant.helpers import entity_registry as er
+
+        flows = self.hass.config_entries.flow
+        menu = await flows.async_init("gryfsmart", context={"source": "user"})
+        from custom_components.gryfsmart import gateways
+        from custom_components.gryfsmart.diagnostics import async_get_config_entry_diagnostics
+
+        manager = gateways.manager(self.hass)
+        mac = "02:47:52:59:46:01"
+        device = gateways.Gateway("ETH0606T", mac, "localhost", self.settings["port"], True)
+        with patch.object(manager, "scan", AsyncMock(return_value=[device])):
+            choose = await flows.async_configure(menu["flow_id"], {"next_step_id": "detected"})
+            confirm = await flows.async_configure(choose["flow_id"], {"gateway": mac})
+            self.assertEqual(confirm["step_id"], "confirm_gateway")
+            self.assertFalse(self.emulator.commands)
+            done = await flows.async_configure(confirm["flow_id"], {"branch_name": "Dom"})
+            self.assertEqual(done["type"], FlowResultType.CREATE_ENTRY, done)
+            await self.hass.async_block_till_done()
+        entry = done["result"]
+        self.assertEqual(entry.title, "Dom")
+        self.assertEqual(entry.state.value, "loaded")
+        self.assertEqual(entry.data["gateway_mac"], mac)
+        diag = await async_get_config_entry_diagnostics(self.hass, entry)
+        self.assertEqual(diag["connection"]["mac"], mac)
+        self.assertTrue(diag["connection"]["connected"])
+        devices = dr.async_entries_for_config_entry(dr.async_get(self.hass), entry.entry_id)
+        self.assertTrue(any(row.via_device_id for row in devices))
+
+        def identifiers():
+            return {(e.unique_id, e.entity_id) for e in er.async_entries_for_config_entry(
+                er.async_get(self.hass), entry.entry_id
+            )}
+
+        before = identifiers()
+        self.assertTrue(before)
+        self.assertTrue(await self.hass.config_entries.async_unload(entry.entry_id))
+        await self.emulator.stop()
+        self.emulator = Emulator()
+        new = await self.emulator.start()
+        moved = gateways.Gateway("ETH0606T", mac, new["host"], new["port"], True)
+        with patch.object(manager, "scan", AsyncMock(return_value=[moved])):
+            await manager.offer()
+            matches = [f for f in flows.async_progress_by_handler("gryfsmart")
+                       if f["step_id"] == "confirm_gateway"]
+            self.assertEqual(len(matches), 1)
+            self.assertFalse(self.emulator.commands)
+            result = await flows.async_configure(matches[0]["flow_id"], {"branch_name": "Dom"})
+            self.assertEqual(result["reason"], "ip_updated", result)
+            await self.hass.async_block_till_done()
+        self.assertEqual(len(self.hass.config_entries.async_entries("gryfsmart")), 1)
+        self.assertEqual(entry.state.value, "loaded")
+        self.assertEqual(entry.data["port"], new["port"])
+        self.assertEqual(before, identifiers())
+
+    async def test_mini0404_entities(self):
+        from homeassistant.helpers import entity_registry as er
+
+        from .test_mini0404 import MiniEmulator
+
+        await self.emulator.stop()
+        self.emulator = MiniEmulator()
+        self.settings = await self.emulator.start()
+        flow = await self.hass.config_entries.flow.async_init("gryfsmart", context={"source": "user"})
+        flow = await self.hass.config_entries.flow.async_configure(flow["flow_id"], {"next_step_id": "ethernet"})
+        flow = await self.hass.config_entries.flow.async_configure(
+            flow["flow_id"], {"host": self.settings["host"], "port": self.settings["port"]}
+        )
+        await self.hass.async_block_till_done()
+        registry = er.async_entries_for_config_entry(er.async_get(self.hass), flow["result"].entry_id)
+        rows = [e for e in registry if "_ETH-Mini-GATE_1_" in e.unique_id]
+        probes = [e for e in rows if e.domain == "sensor" and "_temperature_" in e.unique_id]
+        self.assertEqual(len(probes), 4)
+        self.assertEqual(sum(e.domain == "switch" for e in rows), 4)
+        self.assertFalse(any(e.domain in ("climate", "binary_sensor", "number", "cover") for e in rows))
+        t4 = next(e.entity_id for e in probes if e.unique_id.endswith("_temperature_4"))
+        self.assertEqual(self.hass.states.get(t4).state, "unavailable")
+        relay = next(e.entity_id for e in rows if e.unique_id.endswith("_relay_4"))
+        await self.hass.services.async_call("switch", "turn_on", {"entity_id": relay}, blocking=True)
+        self.assertEqual(self.hass.states.get(relay).state, "on")
+        self.assertIn("AT+SetOut=1,0,0,0,1", self.emulator.commands)
+
     async def test_led0812_entities(self):
         from homeassistant.helpers import entity_registry as er
 

@@ -26,7 +26,7 @@ def blank(m):
 class CompatibilityTests(unittest.TestCase):
     def test_every_released_model_and_address(self):
         for model, version in commands.CATALOG["current_firmware"].items():
-            for address in range(1, 36):
+            for address in ((1,) if model == "ETH-Mini-0404T" else range(1, 36)):
                 m = p.find(f"AT+Find={address},{version},{model}")
                 self.assertEqual(m.model, model)
                 self.assertTrue(m.transparent)
@@ -55,7 +55,7 @@ class CompatibilityTests(unittest.TestCase):
 
     def test_addressed_timer_in_all_positions_and_mixed_transit_models(self):
         for middle_model, version in commands.CATALOG["current_firmware"].items():
-            if middle_model in ("ETH0606T", "ETH-Mini-GATE"):
+            if middle_model in ("ETH0606T", *p.MINI_MODELS):
                 continue
             for positions in itertools.permutations([1, 2, 3]):
                 source = p.Module(3, "R0806T", "39", positions[0])

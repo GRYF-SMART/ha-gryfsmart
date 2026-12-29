@@ -11,6 +11,43 @@ function add(parent, tag, text="", cls="") {
   parent.append(node);
   return node;
 }
+export function branchCard(net, open) {
+  const c=net.connection||{}, serial=c.transport==="serial";
+  const first=net.modules.find(m=>m.id===1);
+  const card=document.createElement("details");
+  card.className="connection-card";
+  card.dataset.entry=net.entry;
+  card.open=open;
+  const head=add(card,"summary","","branch-head");
+  const title=add(head,"span","","branch-title");
+  add(title,"strong",net.title);
+  const ready=c.connected&&c.session==="ready";
+  const state=c.session==="recovery"?"Niedokończona aktualizacja Flash — wymagane odzyskanie":
+    c.session==="active"?"Sesja serwisowa — sterowanie HA wstrzymane":
+    ready?"Połączono":c.connected?"Oczekiwanie na gotowość":"Brak połączenia";
+  add(title,"span",state,"connection-state "+(ready?"connection-good":"connection-warn"));
+  const info=add(head,"span","","branch-info");
+  function field(label,value) {
+    const metric=add(info,"span");
+    add(metric,"small",label,"hint");
+    add(metric,"span",value);
+  }
+  field(serial?"Moduł ID 1":"Model bramki",c.model||first?.model||"—");
+  field("Firmware",c.firmware||first?.firmware||"—");
+  field("Moduły",String(net.modules.length));
+  if(serial) {
+    field("RS-232",c.target||"—");
+    field("Parametry",c.parameters||"—");
+  } else {
+    field("Adres i port",c.host&&c.port?`${c.host}:${c.port}`:c.target||"—");
+    field("MAC",c.mac||"Brak odczytu");
+    if(c.duplicate_mac) add(head,"span","Powtórzony MAC. Sprawdź bramki pojedynczo.","connection-error");
+    else if(c.stable_mac===false) add(head,"span","Brak stałego MAC. Sprawdź przypisanie gałęzi przed importem.","connection-warn");
+    if(c.invalid_dns) add(head,"span","Sprawdź adres DNS w ustawieniach bramki.","connection-warn");
+  }
+  add(head,"span","Monitoring i diagnostyka","branch-toggle");
+  return card;
+}
 function overall(m) {
   if (!m.online || m.health?.mismatch) return "missing";
   return Object.values(m.health?.groups||{}).some(v=>v!=="ok") ? "partial" : "ok";
@@ -126,7 +163,7 @@ export function diagnosticCard(panel,card,net) {
   }
   selection.onchange=select;
   select();
-  if(["0.3.22","0.3.23","0.3.24"].includes(net.version)) auditTools(panel,card,net);
+  if(["0.3.22","0.3.23","0.3.24","0.3.25","0.3.26"].includes(net.version)) auditTools(panel,card,net);
   if(net.error_history) errorHistory(panel,card,net);
 }
 

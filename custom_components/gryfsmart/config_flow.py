@@ -12,15 +12,28 @@ from homeassistant.helpers import selector
 
 from .client import GryfClient
 from .const import DEFAULT_PORT, DOMAIN
+from .gateways import (
+    COMMON_MAC,
+    Gateway,
+    bound_mac,
+    find_owner,
+    fresh_device,
+    mac_id,
+    manager,
+    options,
+    route,
+)
 from .legacy import legacy_settings
 from .protocol import IncompatibleFirmware, ProtocolError
 
 
-async def validate(settings):
+async def validate(settings, hass=None):
     client = GryfClient(settings)
     try:
         await client.connect()
         module = await client.identity()
+        if hass is not None:
+            await manager(hass).verify(client, module)
         return module, client.gateway_mac
     finally:
         await client.close()
@@ -28,7 +41,7 @@ async def validate(settings):
 
 async def endpoint(hass, settings):
     if settings.get("connection") == "ethernet":
-        return ("ethernet", settings.get("host"), settings.get("port", DEFAULT_PORT))
+        return ("ethernet", *route(settings))
     path = settings.get("device", "")
     path = await hass.async_add_executor_job(os.path.realpath, path) if path else ""
     return ("serial", path)
@@ -36,9 +49,11 @@ async def endpoint(hass, settings):
 
 def schema(connection, defaults=None, ports=None):
     defaults = defaults or {}
+    branch = vol.Optional("branch_name", default=defaults.get("branch_name", ""))
     if connection == "ethernet":
         return vol.Schema(
             {
+                branch: vol.All(str, vol.Length(max=60)),
                 vol.Required("host", default=defaults.get("host", "192.168.1.200")): str,
                 vol.Required("port", default=defaults.get("port", DEFAULT_PORT)): vol.All(
                     vol.Coerce(int), vol.Range(min=1, max=65535)
@@ -47,6 +62,7 @@ def schema(connection, defaults=None, ports=None):
         )
     return vol.Schema(
         {
+            branch: vol.All(str, vol.Length(max=60)),
             vol.Required("device", default=defaults.get("device", "")): selector.SelectSelector(
                 selector.SelectSelectorConfig(
                     options=ports or [],
@@ -68,6 +84,14 @@ async def serial_ports(hass):
         ]
 
     return await hass.async_add_executor_job(enumerate_ports)
+
+
+def change_allowed(entry):
+    hub = getattr(entry, "runtime_data", None)
+    if not hub:
+        return True
+    return (not hub.client.connected and not hub.client.service_active
+            and not hub.client.recovery_pending)
 
 
 class GryfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -93,7 +117,94 @@ class GryfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         )
 
     async def async_step_user(self, user_input=None):
-        return self.async_show_menu(step_id="user", menu_options=["ethernet", "serial"])
+        self._seen = await manager(self.hass).scan()
+        return self.async_show_menu(step_id="user", menu_options=["detected", "ethernet", "serial"])
+
+    async def async_step_detected(self, user_input=None):
+        if user_input is None:
+            self._seen = await manager(self.hass).scan(fresh=True)
+        choices = {}
+        for device in self._seen:
+            try:
+                owner = find_owner(self._async_current_entries(), device)
+            except ProtocolError:
+                continue
+            if owner and route(options(owner)) == (device.ip, device.port):
+                continue
+            choices[device.mac] = (
+                f"{device.model} · {device.ip}:{device.port} · {device.mac}"
+                + (f" · {owner.title}" if owner else "")
+            )
+        if user_input is not None and user_input["gateway"] in choices:
+            item = next(d for d in self._seen if d.mac == user_input["gateway"])
+            return await self.async_step_discovery(item)
+        if not choices:
+            return self.async_abort(reason="no_gateways")
+        return self.async_show_form(
+            step_id="detected", data_schema=vol.Schema({vol.Required("gateway"): vol.In(choices)}),
+            description_placeholders={"skipped": str(len(self._seen) - len(choices))},
+        )
+
+    async def async_step_discovery(self, discovery_info):
+        device = self._device = discovery_info
+        if not isinstance(device, Gateway) or not device.usable:
+            return self.async_abort(reason="invalid_gateway")
+        try:
+            self._owner = find_owner(self._async_current_entries(), device)
+        except ProtocolError:
+            return self.async_abort(reason="already_configured")
+        if self._owner and route(options(self._owner)) == (device.ip, device.port):
+            return self.async_abort(reason="already_configured")
+        self._previous = options(self._owner) if self._owner else None
+        # A proposed address change must not create another registry namespace.
+        await self.async_set_unique_id(mac_id(device.mac))
+        self.context["title_placeholders"] = {"name": f"{device.model} · {device.ip}"}
+        return await self.async_step_confirm_gateway()
+
+    async def async_step_confirm_gateway(self, user_input=None):
+        item, owner = self._device, self._owner
+        title = owner.title if owner else f"GRYFSMART {item.ip}"
+        errors = {}
+        if user_input is not None:
+            try:
+                current = fresh_device(await manager(self.hass).scan(fresh=True), item)
+                if find_owner(self._async_current_entries(), current) is not owner:
+                    return self.async_abort(reason="already_configured")
+                if owner and (options(owner) != self._previous or not change_allowed(owner)):
+                    return self.async_abort(reason="busy")
+                settings = dict(connection="ethernet", host=item.ip, port=item.port,
+                                gateway_model=item.model, gateway_mac=item.mac)
+                await validate(settings, self.hass)
+                if find_owner(self._async_current_entries(), current) is not owner:
+                    return self.async_abort(reason="already_configured")
+                name = user_input.get("branch_name", "").strip() or title
+                if owner:
+                    if options(owner) != self._previous or not change_allowed(owner):
+                        return self.async_abort(reason="busy")
+                    self.hass.config_entries.async_update_entry(
+                        owner, title=name, data=dict(owner.data) | settings,
+                        options=dict(owner.options) | settings,
+                    )
+                    if owner.state != config_entries.ConfigEntryState.LOADED:
+                        self.hass.async_create_task(self.hass.config_entries.async_reload(owner.entry_id))
+                    return self.async_abort(reason="ip_updated")
+                self._abort_if_unique_id_configured()
+                return self.async_create_entry(title=name, data=settings)
+            except IncompatibleFirmware:
+                errors["base"] = "firmware_required"
+            except (OSError, TimeoutError, ProtocolError):
+                errors["base"] = "confirm_failed"
+        return self.async_show_form(
+            step_id="confirm_gateway",
+            data_schema=vol.Schema({
+                vol.Optional("branch_name", default=title): vol.All(str, vol.Length(max=60))
+            }),
+            description_placeholders={
+                "model": item.model, "mac": item.mac,
+                "destination": f"{item.ip}:{item.port}",
+                "previous": (str(options(owner).get("host", "")) if owner else "—"),
+            }, errors=errors,
+        )
 
     async def async_step_ethernet(self, user_input=None):
         return await self._connection("ethernet", user_input)
@@ -111,15 +222,22 @@ class GryfConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     existing = dict(entry.data) | dict(entry.options)
                     if await endpoint(self.hass, existing) == target:
                         return self.async_abort(reason="already_configured")
-                _, mac = await validate(settings)
-                if mac:
-                    await self.async_set_unique_id("mac_" + mac.replace(":", ""))
+                name = settings.pop("branch_name", "").strip()
+                module, mac = await validate(settings, self.hass)
+                if module.gateway:
+                    settings["gateway_model"] = module.model
+                if mac and mac != COMMON_MAC and any(
+                    bound_mac(e) == mac for e in self._async_current_entries()
+                ):
+                    return self.async_abort(reason="already_configured")
+                if mac and mac != COMMON_MAC:
+                    await self.async_set_unique_id(mac_id(mac))
                     self._abort_if_unique_id_configured()
                     settings["gateway_mac"] = mac
                 else:
                     await self.async_set_unique_id(uuid.uuid4().hex)
                 label = settings.get("host") or settings.get("device")
-                return self.async_create_entry(title=f"GRYFSMART {label}", data=settings)
+                return self.async_create_entry(title=name or f"GRYFSMART {label}", data=settings)
             except IncompatibleFirmware:
                 errors["base"] = "firmware_required"
             except (OSError, TimeoutError, ProtocolError):
@@ -150,7 +268,7 @@ class GryfOptionsFlow(config_entries.OptionsFlow):
                 if hub.client.service_active or hub.client.recovery_pending or not hub.client.connected:
                     raise ProtocolError("Połączenie jest zajęte lub niedostępne")
                 return await hub.client.identity(), hub.client.gateway_mac
-        return await validate(settings)
+        return await validate(settings, self.hass)
 
     async def async_step_init(self, user_input=None):
         return self.async_show_menu(step_id="init", menu_options=["ethernet", "serial", "expert"])
@@ -187,12 +305,20 @@ class GryfOptionsFlow(config_entries.OptionsFlow):
         if user_input is not None:
             settings = dict(user_input, connection=connection)
             try:
-                _, mac = await self._validate_connection(settings, defaults)
-                previous = defaults.get("gateway_mac")
-                if previous and mac and previous != mac:
+                name = settings.pop("branch_name", "").strip()
+                module, mac = await self._validate_connection(settings, defaults)
+                previous = (defaults.get("gateway_mac") or "").lower()
+                if ((previous and previous != mac and connection == "ethernet")
+                        or (mac and mac != COMMON_MAC and any(
+                            e.entry_id != self.config_entry.entry_id and bound_mac(e) == mac
+                            for e in self.hass.config_entries.async_entries(DOMAIN)
+                        ))):
                     errors["base"] = "wrong_gateway"
                 else:
-                    settings["gateway_mac"] = mac
+                    settings["gateway_mac"] = mac if mac != COMMON_MAC else None
+                    settings["gateway_model"] = module.model if module.gateway else None
+                    if name and self.config_entry.title != name:
+                        self.hass.config_entries.async_update_entry(self.config_entry, title=name)
                     return self.async_create_entry(
                         title="", data={k: v for k, v in (defaults | settings).items() if k != "legacy"}
                     )
@@ -203,6 +329,6 @@ class GryfOptionsFlow(config_entries.OptionsFlow):
         ports = await serial_ports(self.hass) if connection == "serial" else None
         return self.async_show_form(
             step_id=connection,
-            data_schema=schema(connection, user_input or defaults, ports),
+            data_schema=schema(connection, user_input or (defaults | {"branch_name": self.config_entry.title[:60]}), ports),
             errors=errors,
         )
