@@ -7,13 +7,13 @@
         "description": "Wybierz sposób połączenia. Moduły i ich encje zostaną dodane automatycznie. Skan nie zmienia adresów modułów.",
         "menu_options": {
           "detected": "Wykryte bramki Ethernet",
-          "ethernet": "Ethernet — ETH0606T / ETH Mini 0404T",
+          "ethernet": "Ethernet — ETH0606T / ETH-Mini-0404T",
           "serial": "RS-232 / adapter USB–RS232"
         }
       },
       "ethernet": {
-        "title": "Ethernet — ETH0606T / ETH Mini 0404T",
-        "description": "Podaj IP bramki i port TCP. Dla ETH0606T wybierz 5000, dla ETH Mini 0404T 5002. Mini obsługuje jednego klienta TCP jednocześnie. Każdą gałąź dodaj osobno.",
+        "title": "Ethernet — ETH0606T / ETH-Mini-0404T",
+        "description": "Podaj IP bramki i port TCP. Dla ETH0606T wybierz 5000, dla ETH-Mini-0404T 5002. Mini obsługuje jednego klienta TCP jednocześnie. Każdą gałąź dodaj osobno.",
         "data": {
           "host": "Adres IP lub nazwa hosta ETH",
           "port": "Port TCP",

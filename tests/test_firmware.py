@@ -10,6 +10,13 @@ from .support import protocol
 
 
 def hex_file(model):
+    if model.endswith("-STM"):
+        def rec(at, data, kind=0):
+            line = bytes([len(data), at >> 8, at & 255, kind]) + data
+            return b":" + (line + bytes([-sum(line) & 255])).hex().upper().encode() + b"\n"
+        return (rec(0, b"\x08\x00", 4) + rec(0x8000, bytes.fromhex("0000012001830008"))
+                + rec(0x8200, f"GRYFSTM1,{model},STM32F103RE,HSE=12000000\0".encode())
+                + rec(0x8300, f",MODEL={model},MCU=STM32F103RE,".encode()) + rec(0, b"", 1))
     data = b"\x0c\x94" + f",MODEL={model},MCU={firmware.MCUS[model]},".encode("ascii")
     record = bytes([len(data), 0, 0, 0]) + data
     return (":" + (record + bytes([-sum(record) & 255])).hex().upper() + "\n:00000001FF\n").encode("ascii")
@@ -25,7 +32,7 @@ class FirmwareTests(unittest.IsolatedAsyncioTestCase):
         data = hex_file(model)
         prefix = f"https://github.com/{firmware.REPOSITORY}/releases/download/test/"
         manifest = {"applications": [{"model": model, "mcu": firmware.MCUS[model].lower(),
-                    "clock_hz": 11059200 if model.endswith("-OLD") else 18432000,
+                    "clock_hz": 12000000 if model.endswith("-STM") else 11059200 if model.endswith("-OLD") else 18432000,
                     "kind": "application", "version": fixture.latest, "asset": "application.hex",
                     "sha256": "0" * 64 if invalid_sha else hashlib.sha256(data).hexdigest()}]}
 
@@ -41,7 +48,7 @@ class FirmwareTests(unittest.IsolatedAsyncioTestCase):
     async def test_complete_images_all_models_from_ha(self):
         for model in firmware.LIMITS:
             with self.subTest(model=model):
-                fixture = await boot_fixture(model)
+                fixture = await boot_fixture(model, fast=model.endswith("-STM") or model == "S0804-OLD-1284")
                 manager = firmware.FirmwareManager(fixture.hub, self.downloader(fixture, model))
                 try:
                     checked = await manager.check(2, "admin")
@@ -57,6 +64,23 @@ class FirmwareTests(unittest.IsolatedAsyncioTestCase):
                 finally:
                     await manager.stop()
                     await fixture.stop()
+
+    async def test_fast_retry_entire_page_no_fallback(self):
+        fixture = await boot_fixture(fast=True, fault="lost-part")
+        manager = firmware.FirmwareManager(fixture.hub, self.downloader(fixture, "R0806T"))
+        try:
+            checked = await manager.check(2, "admin")
+            await manager.start(checked["token"], "admin", True)
+            await asyncio.wait_for(manager.task, 40)
+            self.assertEqual(manager.state["state"], "done", manager.state)
+            self.assertEqual(sum(",P,0," in c for c in fixture.commands), 2)
+            self.assertTrue(any(c.split(",")[2] == "F" for c in fixture.commands if c.startswith("AT+Chain=")))
+            self.assertFalse(any(c.split(",")[2] in ("Z", "D") for c in fixture.commands if c.startswith("AT+Chain=")))
+            self.assertEqual(fixture.memory, firmware.parse_hex(hex_file("R0806T").decode(), "R0806T"))
+            self.assertEqual(fixture.errors, [])
+        finally:
+            await manager.stop()
+            await fixture.stop()
 
     async def test_serial_transport_and_lost_write_ack(self):
         fixture = await boot_fixture("S0804-OLD", fault="lost-write", serial_transport=True)

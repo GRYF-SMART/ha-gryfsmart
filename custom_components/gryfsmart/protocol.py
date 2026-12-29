@@ -39,7 +39,7 @@ class Module:
             )
 
         if self.mini_io and self.id != 1:
-            raise ProtocolError("ETH Mini 0404T musi mieć ID 1 na początku gałęzi")
+            raise ProtocolError("ETH-Mini-0404T musi mieć ID 1 na początku gałęzi")
 
     @property
     def mini_io(self):
@@ -52,7 +52,7 @@ class Module:
 
     @property
     def display_model(self):
-        return "ETH Mini 0404T" if self.mini_io else self.model
+        return "ETH-Mini-0404T" if self.mini_io else self.model
 
     def labels_match(self, model):
         return model == self.model or (self.mini_io and model in MINI_MODELS)
@@ -124,7 +124,7 @@ class Module:
     @property
     def flags(self):
         return not (self.old or self.old_shutter or self.mini or self.led_channels) and (
-            self.stm or int(self.firmware) >= {"R0808": 34, "R0806T": 34, "S0804": 33, "ETH0606T": 33}[self.model]
+            self.stm or int(self.firmware) >= {"R0808": 34, "R0806T": 34, "S0804": 33, "S0804-OLD-1284": 42, "ETH0606T": 33}[self.model]
         )
 
     def timed(self, mode=1):

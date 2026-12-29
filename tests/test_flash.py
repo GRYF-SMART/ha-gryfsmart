@@ -122,6 +122,30 @@ class FlashTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.client.recovery_pending)
         self.assertEqual(self.store.data["target"], "0,R0806T,2")
 
+    async def test_fast_negotiation_guard_and_bounds(self):
+        self.assertEqual(await self.guard.control("SUPPORTS CHAIN2"), "SUPPORTS CHAIN2")
+        await self.guard.control("BEGIN 0,R0806T,2")
+        payload = "A" * 86 + "=="
+        with self.assertRaises(protocol.ProtocolError):
+            self.chain("1", "P", 0, payload)
+        self.chain("2", "Q", 0, flash.PROBE)
+        self.reply("2", "CHAIN2")
+        with self.assertRaises(protocol.ProtocolError):
+            self.chain("3", "P", 0, payload)
+        self.chain("4", "B", 0x1E000, "12345678")
+        self.reply("4")
+        for op, at, arg in [("P", 64, payload), ("P", 0, "A" * 88), ("F", 256, "1100"),
+                            ("F", 0x1DF00, "200"), ("P", 0x1E000, payload), ("Q", 0, flash.PROBE)]:
+            with self.assertRaises(protocol.ProtocolError):
+                self.chain("5", op, at, arg)
+        for pos in range(0, 256, 64):
+            self.chain("6", "P", pos, payload)
+        self.reply("6")
+        self.chain("7", "F", 256, "1000")
+        self.reply("7")
+        await self.guard.control("BEGIN 0,R0806T,2")
+        self.assertFalse(self.guard.fast or self.guard.verified or self.guard.image)
+
     async def test_invalid_flash_boundaries_and_checksum(self):
         await self.guard.control("BEGIN 0,R0806T,2")
         for op, at, data in [("Z", 1, ""), ("W", 0x1E000, ""), ("D", 256, "00" * 32),

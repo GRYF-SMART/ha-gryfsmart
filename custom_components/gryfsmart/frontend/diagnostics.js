@@ -163,7 +163,7 @@ export function diagnosticCard(panel,card,net) {
   }
   selection.onchange=select;
   select();
-  if(["0.3.22","0.3.23","0.3.24","0.3.25","0.3.26"].includes(net.version)) auditTools(panel,card,net);
+  if(["0.3.22","0.3.23","0.3.24","0.3.25","0.3.26","0.3.27"].includes(net.version)) auditTools(panel,card,net);
   if(net.error_history) errorHistory(panel,card,net);
 }
 

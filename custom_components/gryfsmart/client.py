@@ -299,7 +299,7 @@ class GryfClient:
                 break
             module = chain(line, sequence, hop + 1)
             if module.mini_io:
-                raise ProtocolError("ETH Mini 0404T może występować tylko na początku gałęzi")
+                raise ProtocolError("ETH-Mini-0404T może występować tylko na początku gałęzi")
             if module.id in found:
                 if (
                     hop == 0

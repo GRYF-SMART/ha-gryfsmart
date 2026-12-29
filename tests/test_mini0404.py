@@ -38,7 +38,7 @@ class MiniTests(unittest.IsolatedAsyncioTestCase):
         for model, version in PROFILES:
             m = p.find(f"AT+Find=1,{version},{model}")
             self.assertTrue(m.gateway and m.mini_io and m.transparent)
-            self.assertEqual(m.display_model, "ETH Mini 0404T")
+            self.assertEqual(m.display_model, "ETH-Mini-0404T")
             self.assertEqual(m.registry_model, "ETH-Mini-GATE")
             self.assertEqual((m.inputs, m.outputs, m.temperatures, m.thermostats), (0, 4, 4, 0))
             self.assertFalse(m.pwm or m.shutters or m.flags)

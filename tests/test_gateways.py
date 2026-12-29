@@ -98,7 +98,7 @@ class GatewayMatchingTests(unittest.TestCase):
         self.assertEqual((info["host"], info["port"], info["discovered_ip"]),
                          (MINI.ip, MINI.port, moved.ip))
         self.assertEqual((info["firmware"], info["model"], info["module_count"]),
-                         ("12", "ETH Mini 0404T", 2))
+                         ("12", "ETH-Mini-0404T", 2))
         self.assertTrue(info["stable_mac"])
         self.assertFalse(info["connected"])
         conflict = replace(moved, duplicate_mac=True, duplicate_ip=True, invalid_dns=True)

@@ -49,7 +49,7 @@ class GryfFirmwarePanel extends HTMLElement {
         <label>Moduł do aktualizacji<select id="module" aria-label="Moduł do aktualizacji Flash"></select></label>
         <div class="row"><button id="check">Sprawdź i pobierz firmware</button><button id="flash" class="primary" disabled>Aktualizuj Flash</button></div>
         <p id="preview" class="hint"></p>
-        <p class="hint">Obsługiwane są R0806T, R0808, S0804 i modele OLD z właściwym bootloaderem CHAIN1. Zapis wyłącza wyjścia modułu. Zapewnij ciągłe zasilanie i połączenie. Pierwsza instalacja bootloadera AVR wymaga ISP/USBasp.</p>
+        <p class="hint">Dostępne są moduły RS-232 AVR i STM. Przed zapisem program sprawdza obsługę CHAIN2 i w razie potrzeby wybiera CHAIN1. Zapis wyłącza wyjścia modułu. Zapewnij ciągłe zasilanie i połączenie. Pierwsza instalacja bootloadera AVR wymaga ISP/USBasp.</p>
         <p id="recovery" class="notice" hidden></p>
         <progress id="progress" max="100" value="0" aria-label="Postęp aktualizacji Flash" hidden></progress>
         <p id="status" class="notice" role="status" aria-live="polite">Ładowanie modułów…</p>
@@ -80,7 +80,7 @@ class GryfFirmwarePanel extends HTMLElement {
   }
 
   render() {
-    const supported = ["R0806T", "R0808", "S0804", "R0806T-OLD", "S0804-OLD"].includes(this.selected()?.model);
+    const supported = ["R0806T", "R0808", "S0804", "R0806T-OLD", "S0804-OLD", "S0804-OLD-1284", "R0808-STM", "LED0812-STM"].includes(this.selected()?.model);
     const busy = this.working || this.status.busy;
     this.el("module").disabled = !!busy;
     this.el("check").disabled = !supported || !!busy;

@@ -1,10 +1,10 @@
 import {InputFinder} from "./input-finder.js?v=0.3.23";
-import {branchCard,diagnosticCard} from "./diagnostics.js?v=0.3.26";
-import "./firmware-panel.js?v=0.3.18";
+import {branchCard,diagnosticCard} from "./diagnostics.js?v=0.3.27";
+import "./firmware-panel.js?v=0.3.27";
 import {RuleLive} from "./rule-live.js?v=0.3.23";
-import "./monitoring.js?v=0.3.26";
-import "./cloud-projects.js?v=0.3.26";
-import "./names-editor.js?v=0.3.26";
+import "./monitoring.js?v=0.3.27";
+import "./cloud-projects.js?v=0.3.27";
+import "./names-editor.js?v=0.3.27";
 const relays=["Bez zmian","Włącz","Wyłącz","Przełącz"];
 const shutters=["Bez zmian","Otwórz","Zamknij","Stop","Otwórz + stop","STEP","STEP (alias)","Ustaw pozycję","Otwórz na czas","Zamknij + stop","Zamknij na czas"];
 const pwmActions=["Bez zmian","Włącz ostatni poziom","Wyłącz","Przełącz — pamięta ostatni poziom","Ustaw poziom","Przełącz — 0% ↔ wartość zadana"];

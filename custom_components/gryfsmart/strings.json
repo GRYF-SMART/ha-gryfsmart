@@ -7,13 +7,13 @@
         "description": "Choose Ethernet or RS-232. Modules and entities are discovered automatically without changing module addresses.",
         "menu_options": {
           "detected": "Discovered Ethernet gateways",
-          "ethernet": "Ethernet — ETH0606T / ETH Mini 0404T",
+          "ethernet": "Ethernet — ETH0606T / ETH-Mini-0404T",
           "serial": "RS-232 / USB serial adapter"
         }
       },
       "ethernet": {
-        "title": "Ethernet — ETH0606T / ETH Mini 0404T",
-        "description": "Enter the gateway IP. Use TCP 5000 for ETH0606T or 5002 for ETH Mini 0404T. Mini accepts one TCP client at a time. Add a separate integration entry for each branch.",
+        "title": "Ethernet — ETH0606T / ETH-Mini-0404T",
+        "description": "Enter the gateway IP. Use TCP 5000 for ETH0606T or 5002 for ETH-Mini-0404T. Mini accepts one TCP client at a time. Add a separate integration entry for each branch.",
         "data": {
           "host": "ETH IP address or hostname",
           "port": "TCP port",

@@ -1,10 +1,16 @@
 # Zgodność integracji Home Assistant 0.3.26
 
+## Wersja 0.3.27 · aktualizacje CHAIN2
+
+Panel HA oraz most GRYFEXPERT 0.5.135 obsługują CHAIN1 i CHAIN2 dla R0806T, R0808, S0804, R0806T-OLD, S0804-OLD, S0804-OLD-1284, R0808-STM i LED0812-STM. Dla S0804-OLD-1284 używaj jego własnej aplikacji i wspólnego bootloadera S0804. Bramka ETH0606T wymaga FW 44 lub nowszego dla szybkiego przekazywania. ETH-Mini-0404T zachowuje identyfikatory encji starszej instalacji. Własne aktualizacje bramek wykonuje Programator.
+
+Zainstaluj nowe oprogramowanie klienta i mostu przed wymianą bootloadera. Przy zgodnym starszym bootloaderze pozostaje CHAIN1. Wybór następuje przed rozpoczęciem zapisu. Utrata potwierdzenia fragmentu powoduje ponowienie całego bloku. Po przerwaniu dokończ zapis tego samego modułu. Zwolnienie blokady wymaga potwierdzenia CRC, startu aplikacji i jej tożsamości.
+
 ### Bramki Ethernet i gałęzie instalacji · 0.3.26
 
 1. Po aktualizacji przez HACS uruchom Home Assistant ponownie i odśwież przeglądarkę. Wybierz **Ustawienia → Urządzenia i usługi → Dodaj integrację → GRYFSMART → Wykryte bramki Ethernet**. Przy pierwszej konfiguracji otwórz ten kreator ręcznie. Po skonfigurowaniu integracji HA wyszukuje urządzenia także przy starcie i co 5 minut na włączonych interfejsach IPv4.
-2. Wyszukiwanie używa **UDP 5001** w sieci lokalnej. Dla ETH Mini 0404T wymaga firmware od wersji 11. Sprawdź model, IP i indywidualny MAC. Nadaj gałęzi nazwę, np. **Dom** lub **Garaż**, i zatwierdź połączenie. W razie braku odpowiedzi sprawdź sieć kontenera, VLAN i zaporę. Dostępne pozostają ręczne połączenia Ethernet oraz RS-232.
-3. Dla każdej bramki skonfiguruj jeden wpis integracji. Domyślne porty sterowania to **TCP 5000 dla ETH0606T** oraz **TCP 5002 dla ETH Mini 0404T**. Mini obsługuje jednego klienta TCP w danej chwili. Przed połączeniem zwolnij jego port, jeśli korzysta z niego RTI lub GRYFEXPERT. W każdej gałęzi Ethernet bramka ma ID 1, kolejne sterowniki mają ID 2–35. Te same ID w różnych gałęziach są niezależne.
+2. Wyszukiwanie używa **UDP 5001** w sieci lokalnej. Dla ETH-Mini-0404T wymaga firmware od wersji 11. Sprawdź model, IP i indywidualny MAC. Nadaj gałęzi nazwę, np. **Dom** lub **Garaż**, i zatwierdź połączenie. W razie braku odpowiedzi sprawdź sieć kontenera, VLAN i zaporę. Dostępne pozostają ręczne połączenia Ethernet oraz RS-232.
+3. Dla każdej bramki skonfiguruj jeden wpis integracji. Domyślne porty sterowania to **TCP 5000 dla ETH0606T** oraz **TCP 5002 dla ETH-Mini-0404T**. Mini obsługuje jednego klienta TCP w danej chwili. Przed połączeniem zwolnij jego port, jeśli korzysta z niego RTI lub GRYFEXPERT. W każdej gałęzi Ethernet bramka ma ID 1, kolejne sterowniki mają ID 2–35. Te same ID w różnych gałęziach są niezależne.
 4. Gdy bramka z indywidualnym MAC zmieni IP, sprawdź proponowany adres w HA i potwierdź zmianę istniejącego wpisu. Zachowasz identyfikatory encji, ich własne nazwy i automatyzacje. Nie usuwaj wcześniejszego połączenia. Integracja sprawdza model i MAC. Mini wymaga dostępu do UDP przy ponownym potwierdzeniu przypisanego MAC. Wspólny fabryczny MAC, konflikty i błędny DNS popraw w GRYFEXPERT dla Windows. MAC służy do dopasowania urządzenia i nie uwierzytelnia go. Korzystaj z zaufanej sieci lokalnej.
 5. Otwórz **GRYFEXPERT** w pasku bocznym HA. Na karcie gałęzi sprawdzisz stan połączenia, model, IP i port, MAC, firmware oraz liczbę wykrytych modułów łącznie z bramką. Rozwiń gałąź, by zobaczyć poszczególne sterowniki. Wpisy bez załadowanej integracji sprawdzisz w **Urządzeniach i usługach**.
 
@@ -14,10 +20,10 @@ W panelu **GRYFEXPERT → Import projektu GRYFEXPERT** wybierz lokalny plik `.gr
 
 Kliknij **Zatwierdź import do HA**. W projekcie wielogałęziowym HA przejmie nazwy gałęzi. Import przenosi nazwy modułów, obwodów i przypisania pomieszczeń w panelu GRYFSMART. Własne nazwy encji w HA mają pierwszeństwo. Podgląd wygasa po 5 minutach. Hasła, klucze i reguły pozostają na komputerze. Import nie zmienia adresów, pamięci EEPROM ani nastaw urządzeń. Bezpośrednie połączenie z RTI nie jest tworzone z pliku projektu.
 
-### ETH Mini 0404T · 0.3.25
+### ETH-Mini-0404T · 0.3.25
 
 1. W Home Assistant wybierz **Ustawienia → Urządzenia i usługi → Dodaj integrację → GRYFSMART → Ethernet**. Wpisz IP bramki i port **5002**. Każda gałąź wymaga oddzielnego wpisu integracji. Dla ETH0606T pozostaje port **5000**.
-2. **ETH Mini 0404T** z firmware 10 ma zawsze **ID 1**. Kolejnym sterownikom nadaj w GRYFEXPERT adresy **2–35**. Integracja odczytuje identyfikatory i nie zmienia adresów. Mini obsługuje jednego klienta TCP jednocześnie. Przed połączeniem zwolnij port zajęty przez RTI albo GRYFEXPERT.
+2. **ETH-Mini-0404T** z firmware 10 ma zawsze **ID 1**. Kolejnym sterownikom nadaj w GRYFEXPERT adresy **2–35**. Integracja odczytuje identyfikatory i nie zmienia adresów. Mini obsługuje jednego klienta TCP jednocześnie. Przed połączeniem zwolnij port zajęty przez RTI albo GRYFEXPERT.
 3. Po wykryciu Mini dostępne są cztery przełączniki i cztery czujniki temperatury. Przy uruchomieniu, po wznowieniu połączenia i podczas cyklicznego odczytu HA pyta o stany wyjść i każdy czujnik. Zmiany odbiera też na bieżąco. Utrata czujnika oznacza niedostępność tylko jego pomiaru. Wartość 0 °C jest prawidłowym odczytem.
 4. Starsze identyfikatory ETH-Mini-GATE od firmware 9 oraz ETH-Mini-4T od firmware 1 zachowują obsługę czterech wyjść i czterech czujników. Wcześniejsze wersje ETH-Mini-GATE działają jako bramka. Po zmianie firmware przeładuj wpis integracji, aby ponownie rozpoznać model i utworzyć encje. Aktualizację samego Mini wykonaj programatorem GRYFSMART.
 
@@ -61,7 +67,7 @@ Po wykonaniu kopii integracji zainstaluj aktualizację przez HACS lub podmień c
 - **Odczytaj historię restartów** pokazuje dane dostępne w firmware. **Restartuj wybrany moduł** wymaga potwierdzenia, sprawdza tożsamość przed operacją i po niej. Wyjścia mogą chwilowo zgasnąć, a niezapisane zmiany w RAM mogą zostać utracone. Nie ponawiaj restartu po utracie potwierdzenia bez sprawdzenia historii. Diagnostyka wymaga administratora i jest blokowana podczas sesji serwisowej oraz odzyskiwania Flash.
 - Diagnostyka ręczna obsługuje odpowiedzi `O=` oraz `o=` dla GetOut i `INFO=` oraz `ID=` dla Info. Asynchroniczny raport IOERROR jest rejestrowany oddzielnie.
 
-### GRYF LED 0812 STM · od 0.3.20
+### LED0812-STM · od 0.3.20
 
 1. Użyj modułu `LED0812-STM` z firmware od 1 i unikalnym ID 1–35. W łańcuchu za ETH0606T adres 1 zajmuje bramka. Po aktualizacji integracji przez HACS uruchom Home Assistant ponownie. Jeśli moduł został dołączony później, wybierz przycisk **Wykryj moduły ponownie** w integracji GRYFSMART.
 2. HA tworzy 8 wejść z obsługą zwarcia, rozwarcia oraz krótkiego i długiego naciśnięcia, a także 12 świateł PWM. Sekcje J2, J7 i J10 odpowiadają kanałom 1–4, 5–8 i 9–12. Włączenie kanału bez jasności przywraca zapamiętany poziom. Akcja `light.turn_on` obsługuje `brightness_pct` oraz `transition` od 0 do 5 s z krokiem 0,1 s. Poziom bieżący, docelowy i stan rampy pochodzą z raportu modułu.
@@ -78,18 +84,19 @@ Aktualizacja integracji nie wymaga nowego HEX, jeśli moduły mają już poniżs
 | R0806T | 39 |
 | R0808 | 38 |
 | S0804 | 39 |
+| S0804-OLD-1284 | 42 |
 | ETH0606T | 37 |
 | R0806T-OLD | 11 |
 | S0804-OLD | 2 |
 | R0808-STM | 4 |
-| ETH Mini 0404T | 10 |
+| ETH-Mini-0404T | 10 |
 | ETH-Mini-GATE | 4 jako bramka, 9 z wyjściami i temperaturami |
 | ETH-Mini-4T | 1 |
 
 ## Magistrala i topologia
 
 Komendy adresowane ID 1–35 przechodzą przez moduły przelotowe niezależnie od ich typu i kolejności, przy unikalnych adresach i powyższych firmware. Limit ramki: 199 znaków ASCII bez CR. RS-232: 115200, 8N1. Odwrócenie lub przebudowa łańcucha wymaga poprawnego połączenia par portów i ponownego odczytu pozycji przed aktualizacją CHAIN1.
-ETH0606T i ETH Mini 0404T rozpoczynają gałąź pod ID 1. Skan CHAIN1 liczy pozycje od pierwszego sterownika za bramką. Search uwzględnia bramkę w numeracji. Mini obsługuje jednego klienta TCP na domyślnym porcie 5002. ETH0606T ma domyślnie port 5000 i serwisowy 5002. Dwie integracje nie powinny równocześnie zmieniać tej samej konfiguracji modułu.
+ETH0606T i ETH-Mini-0404T rozpoczynają gałąź pod ID 1. Skan CHAIN1 liczy pozycje od pierwszego sterownika za bramką. Search uwzględnia bramkę w numeracji. Mini obsługuje jednego klienta TCP na domyślnym porcie 5002. ETH0606T ma domyślnie port 5000 i serwisowy 5002. Dwie integracje nie powinny równocześnie zmieniać tej samej konfiguracji modułu.
 Kolejność wykonywania poleceń nadal ma znaczenie (np. ON i toggle). Transport nie zapewnia bezstratnej obsługi dowolnego przeciążenia. Wymagane są kolejkowanie, potwierdzenia zapisu i odczyt kontrolny; po niepewnym wyniku nie powtarzaj automatycznie mutacji.
 
 ## Zmiany
@@ -103,21 +110,21 @@ Kolejność wykonywania poleceń nadal ma znaczenie (np. ON i toggle). Transport
 HA: akcja administratora `gryfsmart.protocol_command`, pola `entry_id`, `module_id`, `command`, `parameters` (lista). Opcjonalna odpowiedź zawiera wysłaną komendę i odebrane ramki. Integracja dodaje ID i właściwą sumę; użytkownik ich nie dopisuje. Funkcja wymaga firmware z tabeli.
 RTI: funkcja `Komenda protokołu` / `ProtocolCommand(ID, nazwa, parametryCSV)`. Wcześniej musi zostać odebrane Find modułu. Zmienne `ProtocolLastCommand`, `ProtocolLastResponse`, `ProtocolCommandStatus` pokazują kolejkę i ostatnią odebraną ramkę. Przyjęcie do kolejki nie jest potwierdzeniem wykonania w module. Własne makra konfiguracyjne muszą czekać na potwierdzenie i sprawdzać odczyt.
 Przykład HA: command `RulePulse`, module_id `1`, parameters `[1,1,2,1,5,0]` daje `AT+RulePulse=1,1,1,2,1,5,0`. Przykład RTI: `ProtocolCommand(1,"RTCSet","1795777200")`. RTC i harmonogramy są funkcją STM; zapis konfiguracji EEPROM jest osobnym poleceniem SaveConfig.
-S0804-OLD ma jeden slot zdalny i nie ma procentowego pozycjonowania ani RolTimed. R0806T-OLD nie udostępnia odczytu reguł; konfiguracja przez GRYFEXPERT lub jawne komendy zapisu. Historyczna bramka ETH-Mini-GATE bez lokalnych kanałów nie udostępnia wejść ani wyjść. ETH Mini 0404T obsługuje cztery wyjścia i cztery pomiary. Lokalny regulator RTI i termostat zapisany w module to dwie różne funkcje; nie przypisuj obu do tego samego wyjścia bez świadomej koordynacji.
+S0804-OLD ma jeden slot zdalny i nie ma procentowego pozycjonowania ani RolTimed. R0806T-OLD nie udostępnia odczytu reguł; konfiguracja przez GRYFEXPERT lub jawne komendy zapisu. Historyczna bramka ETH-Mini-GATE bez lokalnych kanałów nie udostępnia wejść ani wyjść. ETH-Mini-0404T obsługuje cztery wyjścia i cztery pomiary. Lokalny regulator RTI i termostat zapisany w module to dwie różne funkcje; nie przypisuj obu do tego samego wyjścia bez świadomej koordynacji.
 
 | Komenda | Parametry po ID, przed sumą | Suma | Odpowiedź | Modele |
 |---|---|---|---|---|
-| Find | brak | none | AT+Find | R0806T, R0808, S0804, ETH0606T, R0806T-OLD, S0804-OLD, R0808-STM, ETH-Mini-GATE, ETH Mini 0404T |
+| Find | brak | none | AT+Find | R0806T, R0808, S0804, ETH0606T, R0806T-OLD, S0804-OLD, R0808-STM, ETH-Mini-GATE, ETH-Mini-0404T |
 | RST | brak | none | ResetOK | R0806T, R0808, S0804, ETH0606T, R0806T-OLD, S0804-OLD, R0808-STM |
 | ResetStats | brak | none | RESET | R0806T, R0808, S0804, ETH0606T, R0806T-OLD, S0804-OLD, R0808-STM |
 | Info | brak | none | INFO | R0806T, R0808, S0804, ETH0606T, S0804-OLD, R0808-STM |
 | Factory | brak | none | FACTORY | R0806T, R0808, S0804, ETH0606T, S0804-OLD, R0808-STM |
 | Loop | brak | none | LOOP | R0806T, R0808, S0804, ETH0606T, S0804-OLD, R0808-STM |
 | LoopReset | brak | none | LoopOK | R0806T, R0808, S0804, ETH0606T, S0804-OLD, R0808-STM |
-| GetOut | brak | none | O | R0806T, R0808, ETH0606T, R0806T-OLD, R0808-STM, ETH Mini 0404T |
+| GetOut | brak | none | O | R0806T, R0808, ETH0606T, R0806T-OLD, R0808-STM, ETH-Mini-0404T |
 | GetInputs | brak | none | I | R0806T, R0808, S0804, ETH0606T, S0804-OLD, R0808-STM |
-| SetOut | 4, 6 lub 8 akcji (po jednej na wyjście, 0 bez zmian, 1 ON, 2 OFF, 3 toggle) | none | RuleOK | R0806T, R0808, ETH0606T, R0806T-OLD, R0808-STM, ETH Mini 0404T |
-| Pulse | wyjście,ticks_0.1s[,restart] | none | RuleOK | R0806T, R0808, ETH0606T, R0806T-OLD, R0808-STM, ETH Mini 0404T |
+| SetOut | 4, 6 lub 8 akcji (po jednej na wyjście, 0 bez zmian, 1 ON, 2 OFF, 3 toggle) | none | RuleOK | R0806T, R0808, ETH0606T, R0806T-OLD, R0808-STM, ETH-Mini-0404T |
+| Pulse | wyjście,ticks_0.1s[,restart] | none | RuleOK | R0806T, R0808, ETH0606T, R0806T-OLD, R0808-STM, ETH-Mini-0404T |
 | Timed | wyjście,tryb,opóźnienie_0.1s,czas_ON_0.1s,restart | none | RuleOK | R0806T, R0808, R0808-STM |
 | Rule | nr_reguły,włączona,zdarzenia_wejść…,akcje_lokalne… (roleta: akcja,parametr) | sum | RuleOK | R0806T, R0808, S0804, ETH0606T, R0806T-OLD, S0804-OLD, R0808-STM |
 | GetRule | nr_reguły | sum | Rule | R0806T, R0808, S0804, ETH0606T, S0804-OLD, R0808-STM |
@@ -147,7 +154,7 @@ S0804-OLD ma jeden slot zdalny i nie ma procentowego pozycjonowania ani RolTimed
 | Defaults | brak | sum | RuleOK | R0806T, R0808, S0804, ETH0606T, R0806T-OLD, S0804-OLD, R0808-STM |
 | SetFlag | flaga,akcja_0_nic_1_set_2_clear_3_toggle | sum | RuleOK | R0806T, R0808, S0804, ETH0606T, R0808-STM |
 | GetFlags | brak | sum | Flags | R0806T, R0808, S0804, ETH0606T, R0808-STM |
-| ReadTemp | czujnik | sum | T | R0806T od FW 40, R0808, ETH0606T od FW 38, R0808-STM, ETH Mini 0404T |
+| ReadTemp | czujnik | sum | T | R0806T od FW 40, R0808, ETH0606T od FW 38, R0808-STM, ETH-Mini-0404T |
 | TempScan | brak | sum | RuleOK | R0808, R0808-STM |
 | SetTemp | termostat,tryb,chłodzenie,źródło,czujnik,zadana_0.1C,histereza_0.1C,liczba_wyjść,[ID,typ,nr_wyjścia]… | sum | RuleOK | R0806T, R0808, R0808-STM |
 | GetTemp | termostat | sum | THERM | R0806T, R0808, R0808-STM |

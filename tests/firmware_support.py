@@ -1,6 +1,7 @@
 """Byte-accurate bootloader peer shared by local update integration tests."""
 
 import asyncio
+import base64
 import importlib
 import types
 import zlib
@@ -13,11 +14,16 @@ firmware = importlib.import_module(name + ".firmware")
 ExpertBridge = importlib.import_module(name + ".bridge").ExpertBridge
 
 
-async def boot_fixture(model="R0806T", fault="none", serial_transport=False):
+async def boot_fixture(model="R0806T", fault="none", serial_transport=False, fast=False):
     limit = firmware.LIMITS[model]
     initial = "10" if model == "R0806T-OLD" else "1" if model == "S0804-OLD" else "37"
     latest = "11" if model == "R0806T-OLD" else "2" if model == "S0804-OLD" else "38"
     boot = "v15-old644p" if model == "R0806T-OLD" else "v1-s0804-old" if model == "S0804-OLD" else "v13-chain1-jtag-off"
+    if model == "S0804-OLD-1284":
+        initial, latest = "42", "45"
+    if model.endswith("-STM"):
+        initial, latest = "3", "5"
+        boot = "v2-stm32-led" if model == "LED0812-STM" else "v3-stm32-basic"
     state = {"app": True, "verified": False, "completed": False, "fault_used": False,
              "page_at": 0, "crc": None, "pages": set(), "reads": 0}
     memory, page = bytearray(b"\xff" * limit), bytearray(256)
@@ -45,7 +51,8 @@ async def boot_fixture(model="R0806T", fault="none", serial_transport=False):
                     hop, sequence = command[13:].split(",")
                     if hop == "0":
                         mode = f"{version};2;APP" if state["app"] else "UNKNOWN;0;BOOT"
-                        reply = response(sequence, f"{model};{mode};{firmware.MCUS[model]};{boot};0;0;CHAIN1")
+                        who = "S0804" if model == "S0804-OLD-1284" and not state["app"] else model
+                        reply = response(sequence, f"{who};{mode};{firmware.MCUS[model]};{boot};0;0;CHAIN1")
                 elif command.startswith("AT+Chain="):
                     body, checksum = command[9:].split("*")
                     assert protocol.crc16(body) == int(checksum, 16)
@@ -53,10 +60,30 @@ async def boot_fixture(model="R0806T", fault="none", serial_transport=False):
                     at = int(at, 16)
                     assert hop == "0", "Foreign module write"
                     reply = response(sequence)
-                    if op == "B":
+                    if op == "Q":
+                        assert data == firmware.PROBE and at == 0
+                        reply = response(sequence, "CHAIN2" if fast else "OP", "OK" if fast else "ERR")
+                    elif op == "P":
+                        assert fast and at + 64 <= limit and at % 64 == 0
+                        memory[at:at+64] = base64.b64decode(data, validate=True)
+                        if at % 256 == 192:
+                            state["pages"].add(at-192)
+                            if fault == "lost-part" and not state["fault_used"]:
+                                state["fault_used"] = True
+                                reply = response(sequence, "INCOMPLETE_PAGE", "ERR")
+                        else:
+                            reply = None
+                    elif op == "F":
+                        count = int(data, 16)
+                        assert fast and at % 256 == 0 and 0 < count <= 4096 and at + count <= limit
+                        memory[at:at+count] = b"\xff" * count
+                        state["pages"].update(range(at, at+count, 256))
+                    elif op == "B":
                         state.update(app=False, verified=False)
                         if at:
                             assert at == limit
+                            if model.endswith("-STM"):
+                                reply = response(sequence, "BEGIN")
                             state["crc"] = int(data, 16)
                             state["pages"].clear()
                     elif op == "Z":
@@ -81,6 +108,8 @@ async def boot_fixture(model="R0806T", fault="none", serial_transport=False):
                         assert len(state["pages"]) == limit // 256
                         state["verified"] = zlib.crc32(memory) == state["crc"] and fault != "bad-crc"
                         reply = response(sequence, "DONE" if state["verified"] else "IMAGE_CRC", "OK" if state["verified"] else "ERR")
+                        if state["verified"] and model.endswith("-STM"):
+                            reply = response(sequence, "COMMITTED")
                     elif op == "X":
                         assert state["verified"]
                         state.update(app=True, completed=True)

@@ -9,7 +9,8 @@
     "S0804-OLD": 2,
     "R0808-STM": 4,
     "ETH-Mini-GATE": 4,
-    "ETH-Mini-0404T": 10
+    "ETH-Mini-0404T": 10,
+    "S0804-OLD-1284": 42
   },
   "max_id": 35,
   "max_line": 199,
@@ -24,7 +25,8 @@
         "S0804-OLD",
         "R0808-STM",
         "ETH-Mini-GATE",
-        "ETH-Mini-0404T"
+        "ETH-Mini-0404T",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -43,7 +45,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -62,7 +65,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -80,7 +84,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -98,7 +103,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -116,7 +122,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -134,7 +141,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -170,7 +178,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -197,7 +206,7 @@
       ],
       "reply": "RuleOK",
       "mutation": true,
-      "arguments": "akcje wszystkich wyjść (4 dla ETH Mini 0404T, 6 lub 8 dla pozostałych), 0 bez zmian, 1 ON, 2 OFF, 3 toggle"
+      "arguments": "akcje wszystkich wyjść (4 dla ETH-Mini-0404T, 6 lub 8 dla pozostałych), 0 bez zmian, 1 ON, 2 OFF, 3 toggle"
     },
     "Pulse": {
       "models": [
@@ -240,7 +249,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -258,7 +268,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -277,7 +288,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -295,7 +307,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -368,7 +381,8 @@
         "R0808",
         "S0804",
         "ETH0606T",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -385,7 +399,8 @@
         "R0808",
         "S0804",
         "ETH0606T",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -430,7 +445,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -448,7 +464,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -488,7 +505,8 @@
     "StanRol": {
       "models": [
         "S0804",
-        "S0804-OLD"
+        "S0804-OLD",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -502,7 +520,8 @@
     "RolAct": {
       "models": [
         "S0804",
-        "S0804-OLD"
+        "S0804-OLD",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -516,7 +535,8 @@
     "RolTime": {
       "models": [
         "S0804",
-        "S0804-OLD"
+        "S0804-OLD",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -530,7 +550,8 @@
     "GetRolTime": {
       "models": [
         "S0804",
-        "S0804-OLD"
+        "S0804-OLD",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -544,7 +565,8 @@
     "GetRolState": {
       "models": [
         "S0804",
-        "S0804-OLD"
+        "S0804-OLD",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -557,7 +579,8 @@
     },
     "RolTimed": {
       "models": [
-        "S0804"
+        "S0804",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -576,7 +599,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -594,7 +618,8 @@
         "S0804",
         "ETH0606T",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -613,7 +638,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -632,7 +658,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -649,7 +676,8 @@
         "R0808",
         "S0804",
         "ETH0606T",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -666,7 +694,8 @@
         "R0808",
         "S0804",
         "ETH0606T",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "sum",
       "parameters": [
@@ -765,7 +794,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "none",
       "parameters": [
@@ -784,7 +814,8 @@
         "ETH0606T",
         "R0806T-OLD",
         "S0804-OLD",
-        "R0808-STM"
+        "R0808-STM",
+        "S0804-OLD-1284"
       ],
       "checksum": "crc16",
       "parameters": [
