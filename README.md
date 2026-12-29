@@ -4,17 +4,26 @@
 
 | Wersja | Data publikacji | Pobieranie | Zmiany |
 |---|---|---|---|
-| **0.3.27** | 2026-12-29 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.27/GRYFSMART-HomeAssistant-0.3.27.zip) | GRYFSMART dla Home Assistant 0.3.27 Przyspieszony zapis CHAIN2 w panelu HA i w połączeniu GRYFEXPERT 0.5.135 przez HA. Wybór CHAIN1 dla zgodnych starszych bootloaderów przed rozpoczęciem zapisu. Trwała blokada przy przerwaniu i weryfikacja CRC oraz uruchomienia aplikacji. Dodano S0804-OLD-1284 z obsługą czterech rolet, eksportem nazw i dotychczasowymi… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.27) |
+| **0.3.27** | 2026-12-29 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.27/GRYFSMART-HomeAssistant-0.3.27.zip) | CHAIN2 w panelu i moście GRYFEXPERT. Obsługa S0804-OLD-1284. [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.27) |
 | **0.3.26** | 2026-12-29 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.26/GRYFSMART-HomeAssistant-0.3.26.zip) | Home Assistant wykrywa bramki ETH0606T i ETH Mini 0404T w sieci lokalnej. Wyszukiwanie UDP odczytuje ustawienia bez zmiany adresów urządzeń. Każda gałąź ma własne połączenie. Moduły o takim samym ID na różnych gałęziach pozostają rozdzielone. ETH Mini 0404T udostępnia cztery wyjścia i cztery kanały temperatury. Wykrywanie UDP wymaga firmware Mini od wersji… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.26) |
 | **0.3.24** | 2026-12-27 | [Pobierz](https://github.com/GRYF-SMART/ha-gryfsmart/releases/download/v0.3.24/GRYFSMART-HomeAssistant-0.3.24.zip) | W panelu GRYFEXPERT można włączyć monitoring GRYF360 bez edycji YAML. Wybierz połączenie, zaloguj się do chmury GRYFSMART i otwórz podgląd najnowszej wersji projektu. Sprawdź nazwę i moduły, a następnie wybierz Włącz monitoring. Przy istniejącym kluczu wybierz Mam już klucz. Weryfikacja obejmuje projekt i konto. Dotychczasowy pilotaż YAML ma zabezpieczenie… [Pełny opis](https://github.com/GRYF-SMART/ha-gryfsmart/releases/tag/v0.3.24) |
 
 ## Konfiguracja modułów przez Home Assistant
 
-### Bramki Ethernet i gałęzie instalacji · 0.3.26
+1. Najpierw zaktualizuj GRYFEXPERT, Programator oraz Instalator do aktualnego wydania. Oba narzędzia 2.0.41 są też dostępne w menu Narzędzia. Przed zamknięciem poprzedniej wersji zapisz projekt.
+2. Do szybkiego zapisu przez most zainstaluj GRYF Driver 2.38 w projekcie RTI albo integrację Home Assistant 0.3.27. Po zmianie sterownika RTI trzeba wysłać projekt do procesora. GRYF ETH 2.1 to osobny driver dla sterowania przez sieć.
+3. Aktualizacja bootloadera jest opcjonalna. Starsze zgodne wersje pozostają obsługiwane. Starsze narzędzia z zamkniętą listą wersji mogą odrzucić nowy bootloader. Przy pierwszej instalacji użyj USBasp dla AVR lub ST-LINK dla STM32.
+4. W obu programach wybieraj dokładny model płytki. S0804-OLD-1284 współdzieli bootloader z S0804, lecz aplikacja ma inne mapowanie przekaźników. Dla ETH-Mini-0404T zachowano starsze identyfikatory instalacji.
+5. Osiem sterowników RS-232 obsługuje CHAIN2 z powrotem do CHAIN1 przed zapisem. Konfigurator sprawdza trasę oraz odpowiedź Q. Skrót CHAIN1 w Discovery zachowuje zgodność ze starszymi klientami. Po rozpoczęciu zapisu tryb pozostaje stały. Przerwaną aktualizację dokończ na tym samym module. Nie odłączaj zasilania podczas zapisu.
+6. ETH0606T od FW 44 i ETH-Mini-0404T przekazują szybki zapis z TCP do kolejnych modułów. W programie Sieć wybierz właściwą bramkę. Dla aktualizacji samej Mini użyj osobnego trybu GFN1 przez RS-232 albo TCP 5001, port roboczy to TCP 5002. ETH0606T zachowuje STK500v2 i GFN1.
+7. Zakładka Informacje pokazuje ostatnią potwierdzoną wersję bootloadera i tryb zapisu w bieżącym połączeniu. Brak danych nie wywołuje przełączenia urządzenia do bootloadera.
+
+
+### Bramki Ethernet i gałęzie instalacji · 0.3.27
 
 1. Po aktualizacji przez HACS uruchom Home Assistant ponownie i odśwież przeglądarkę. Wybierz **Ustawienia → Urządzenia i usługi → Dodaj integrację → GRYFSMART → Wykryte bramki Ethernet**. Przy pierwszej konfiguracji otwórz ten kreator ręcznie. Po skonfigurowaniu integracji HA wyszukuje urządzenia także przy starcie i co 5 minut na włączonych interfejsach IPv4.
-2. Wyszukiwanie używa **UDP 5001** w sieci lokalnej. Dla ETH Mini 0404T wymaga firmware od wersji 11. Sprawdź model, IP i indywidualny MAC. Nadaj gałęzi nazwę, np. **Dom** lub **Garaż**, i zatwierdź połączenie. W razie braku odpowiedzi sprawdź sieć kontenera, VLAN i zaporę. Dostępne pozostają ręczne połączenia Ethernet oraz RS-232.
-3. Dla każdej bramki skonfiguruj jeden wpis integracji. Domyślne porty sterowania to **TCP 5000 dla ETH0606T** oraz **TCP 5002 dla ETH Mini 0404T**. Mini obsługuje jednego klienta TCP w danej chwili. Przed połączeniem zwolnij jego port, jeśli korzysta z niego RTI lub GRYFEXPERT. W każdej gałęzi Ethernet bramka ma ID 1, kolejne sterowniki mają ID 2–35. Te same ID w różnych gałęziach są niezależne.
+2. Wyszukiwanie używa **UDP 5001** w sieci lokalnej. Dla ETH-Mini-0404T wymaga firmware od wersji 11. Sprawdź model, IP i indywidualny MAC. Nadaj gałęzi nazwę, np. **Dom** lub **Garaż**, i zatwierdź połączenie. W razie braku odpowiedzi sprawdź sieć kontenera, VLAN i zaporę. Dostępne pozostają ręczne połączenia Ethernet oraz RS-232.
+3. Dla każdej bramki skonfiguruj jeden wpis integracji. Domyślne porty sterowania to **TCP 5000 dla ETH0606T** oraz **TCP 5002 dla ETH-Mini-0404T**. Mini obsługuje jednego klienta TCP w danej chwili. Przed połączeniem zwolnij jego port, jeśli korzysta z niego RTI lub GRYFEXPERT. W każdej gałęzi Ethernet bramka ma ID 1, kolejne sterowniki mają ID 2–35. Te same ID w różnych gałęziach są niezależne.
 4. Gdy bramka z indywidualnym MAC zmieni IP, sprawdź proponowany adres w HA i potwierdź zmianę istniejącego wpisu. Zachowasz identyfikatory encji, ich własne nazwy i automatyzacje. Nie usuwaj wcześniejszego połączenia. Integracja sprawdza model i MAC. Mini wymaga dostępu do UDP przy ponownym potwierdzeniu przypisanego MAC. Wspólny fabryczny MAC, konflikty i błędny DNS popraw w GRYFEXPERT dla Windows. MAC służy do dopasowania urządzenia i nie uwierzytelnia go. Korzystaj z zaufanej sieci lokalnej.
 5. Otwórz **GRYFEXPERT** w pasku bocznym HA. Na karcie gałęzi sprawdzisz stan połączenia, model, IP i port, MAC, firmware oraz liczbę wykrytych modułów łącznie z bramką. Rozwiń gałąź, by zobaczyć poszczególne sterowniki. Wpisy bez załadowanej integracji sprawdzisz w **Urządzeniach i usługach**.
 
@@ -24,9 +33,9 @@ W panelu **GRYFEXPERT → Import projektu GRYFEXPERT** wybierz lokalny plik `.gr
 
 Kliknij **Zatwierdź import do HA**. W projekcie wielogałęziowym HA przejmie nazwy gałęzi. Import przenosi nazwy modułów, obwodów i przypisania pomieszczeń w panelu GRYFSMART. Własne nazwy encji w HA mają pierwszeństwo. Podgląd wygasa po 5 minutach. Hasła, klucze i reguły pozostają na komputerze. Import nie zmienia adresów, pamięci EEPROM ani nastaw urządzeń. Bezpośrednie połączenie z RTI nie jest tworzone z pliku projektu.
 
-### ETH Mini 0404T
+### ETH-Mini-0404T
 
-Od firmware 10 Mini udostępnia cztery wyjścia i cztery kanały pomiaru temperatury. Zaktualizuj integrację do 0.3.26. Publiczna wersja 0.3.24 nie rozpoznaje nowej nazwy urządzenia.
+Od firmware 10 Mini udostępnia cztery wyjścia i cztery kanały pomiaru temperatury. Zaktualizuj integrację do 0.3.27. Publiczna wersja 0.3.24 nie rozpoznaje nowej nazwy urządzenia.
 
 Panel **GRYFEXPERT** jest dostępny pod adresem `/gryfexpert`. Dotychczasowy adres `/gryfsmart-config` również działa.
 
@@ -69,7 +78,7 @@ Po wykonaniu kopii integracji zainstaluj aktualizację przez HACS lub podmień c
 - **Odczytaj historię restartów** pokazuje dane dostępne w firmware. **Restartuj wybrany moduł** wymaga potwierdzenia, sprawdza tożsamość przed operacją i po niej. Wyjścia mogą chwilowo zgasnąć, a niezapisane zmiany w RAM mogą zostać utracone. Nie ponawiaj restartu po utracie potwierdzenia bez sprawdzenia historii. Diagnostyka wymaga administratora i jest blokowana podczas sesji serwisowej oraz odzyskiwania Flash.
 - Diagnostyka ręczna obsługuje odpowiedzi `O=` oraz `o=` dla GetOut i `INFO=` oraz `ID=` dla Info. Asynchroniczny raport IOERROR jest rejestrowany oddzielnie.
 
-### GRYF LED 0812 STM · od 0.3.20
+### LED0812-STM · od 0.3.20
 
 1. Użyj modułu `LED0812-STM` z firmware od 1 i unikalnym ID 1–35. W łańcuchu za ETH0606T adres 1 zajmuje bramka. Po aktualizacji integracji przez HACS uruchom Home Assistant ponownie. Jeśli moduł został dołączony później, wybierz przycisk **Wykryj moduły ponownie** w integracji GRYFSMART.
 2. HA tworzy 8 wejść z obsługą zwarcia, rozwarcia oraz krótkiego i długiego naciśnięcia, a także 12 świateł PWM. Sekcje J2, J7 i J10 odpowiadają kanałom 1–4, 5–8 i 9–12. Włączenie kanału bez jasności przywraca zapamiętany poziom. Akcja `light.turn_on` obsługuje `brightness_pct` oraz `transition` od 0 do 5 s z krokiem 0,1 s. Poziom bieżący, docelowy i stan rampy pochodzą z raportu modułu.
@@ -97,9 +106,9 @@ Panel działa samodzielnie w Home Assistant i korzysta z jego istniejącego poł
 
 ### Połączenie z GRYFEXPERT
 
-W linii z [ETH Mini 0404T](https://github.com/GRYF-SMART/gryfsmart-firmware/blob/main/SYSTEM/ETH-Mini-0404T.md) bramka zajmuje **ID 1**, a dalsze moduły mają **ID 2–35**. Dla bezpośredniego połączenia TCP ustaw adres bramki i port **5002**. Bramka przyjmuje jednego klienta TCP. Przed serwisem bezpośrednim zwolnij jej połączenie z Home Assistant lub skorzystaj z mostu serwisowego w integracji.
+W linii z [ETH-Mini-0404T](https://github.com/GRYF-SMART/gryfsmart-firmware/blob/main/SYSTEM/ETH-Mini-0404T.md) bramka zajmuje **ID 1**, a dalsze moduły mają **ID 2–35**. Dla bezpośredniego połączenia TCP ustaw adres bramki i port **5002**. Bramka przyjmuje jednego klienta TCP. Przed serwisem bezpośrednim zwolnij jej połączenie z Home Assistant lub skorzystaj z mostu serwisowego w integracji.
 
-1. Udostępnij adapter USB/RS-232 systemowi Home Assistant. W integracji GRYFSMART wybierz RS-232 i stałą ścieżkę `/dev/serial/by-id/...`. Parametry portu to 115200 bit/s, 8N1, bez kontroli przepływu. Most może też używać istniejącego połączenia integracji z ETH0606T lub ETH Mini 0404T.
+1. Udostępnij adapter USB/RS-232 systemowi Home Assistant. W integracji GRYFSMART wybierz RS-232 i stałą ścieżkę `/dev/serial/by-id/...`. Parametry portu to 115200 bit/s, 8N1, bez kontroli przepływu. Most może też używać istniejącego połączenia integracji z ETH0606T lub ETH-Mini-0404T.
 2. Otwórz **Ustawienia → Urządzenia i usługi → GRYFSMART → Konfiguruj → GRYFEXPERT — most serwisowy**. Włącz most, wybierz wolny port TCP, domyślnie **4212**, identyfikator, domyślnie **HA-1**, i klucz parowania złożony z 32 znaków hex. Zachowaj wygenerowany losowy klucz. Każda instancja integracji wymaga własnego portu.
 3. W GRYFEXPERT wybierz **Home Assistant**. Podaj adres komputera HA, np. `homeassistant.local`, port mostu, identyczny identyfikator oraz klucz. Port 4212 jest oddzielny od portu panelu HA 8123. Jeżeli HA działa w kontenerze, udostępnij również port mostu w konfiguracji sieci kontenera.
 4. Wybierz **Połącz**, następnie rozpoznaj moduły i odczytaj konfigurację. Dostępne są konfiguracja reguł, nazwy i zapis konfiguracji. Aby wgrać firmware, wybierz moduł, otwórz **Informacje → Oprogramowanie modułu**, pobierz zweryfikowany HEX z GitHub lub wskaż lokalny plik i wybierz **Aktualizuj soft**. Potwierdź wybrany model i pozycję. Zapis wyłącza wyjścia modułu i wymaga ciągłego zasilania.
@@ -107,7 +116,7 @@ W linii z [ETH Mini 0404T](https://github.com/GRYF-SMART/gryfsmart-firmware/blob
 
 Podczas sesji tylko GRYFEXPERT korzysta z komunikacji. HA wstrzymuje odpytywanie, a próba sterowania z HA zwraca błąd sesji serwisowej. Takie komendy nie są odkładane do późniejszego wykonania. Encje modułów są tymczasowo niedostępne. Czujnik diagnostyczny **GRYFEXPERT — sesja serwisowa** pokazuje `disabled`, `ready`, `active`, `flashing` lub `recovery_required`. Drugi klient otrzymuje odmowę. Utrata połączenia lub brak heartbeat przez 8 sekund kończy sesję. Po konfiguracji HA przywraca odczyty. Jeżeli rozpoczęto Flash, trwała blokada pozostaje aktywna również po restarcie HA. Połącz ponownie GRYFEXPERT, wybierz ten sam moduł i ponów wgrywanie od początku. Zakończenie wymaga potwierdzenia CRC całego obrazu, startu aplikacji i jej tożsamości. Samo rozłączenie lub restart nie usuwa blokady. Nie zmieniaj kolejności modułów ani ich adresów w trakcie odzyskiwania. Wyładowanie integracji i zatrzymanie HA zamykają sesję oraz serwer mostu.
 
-Flash przez most HA obsługuje **R0806T, R0808 i S0804** z bootloaderem **v11-chain1 lub v13-chain1-jtag-off**, S0804 także **v12-chain1-led-on**, **S0804-OLD** z **v1-s0804-old** oraz **R0806T-OLD** z **v12–v15-old644p**. Pierwsza instalacja bootloadera AVR wymaga ISP/USBasp. Obsługiwane są adapter przy HA i trasowanie do tych modułów przez ETH0606T lub ETH Mini 0404T. Firmware samych bramek ETH oraz R0808 STM aktualizuj dotychczasową obsługiwaną metodą. Zwykły terminal nie udostępnia operacji Flash. Komendy CHAIN zapisu są dopuszczane wyłącznie w uzgodnionej sesji i dla przypisanego celu.
+Flash przez most HA obsługuje **R0806T, R0808 i S0804** z bootloaderem **v11-chain1 lub v13-chain1-jtag-off**, S0804 także **v12-chain1-led-on**, **S0804-OLD** z **v1-s0804-old** oraz **R0806T-OLD** z **v12–v15-old644p**. Pierwsza instalacja bootloadera AVR wymaga ISP/USBasp. Obsługiwane są adapter przy HA i trasowanie do tych modułów przez ETH0606T lub ETH-Mini-0404T. Firmware samych bramek ETH oraz R0808-STM aktualizuj dotychczasową obsługiwaną metodą. Zwykły terminal nie udostępnia operacji Flash. Komendy CHAIN zapisu są dopuszczane wyłącznie w uzgodnionej sesji i dla przypisanego celu.
 
 Most TCP przesyła klucz i komendy bez szyfrowania. Korzystaj z zaufanej sieci lokalnej lub VPN, bez przekierowania portu do Internetu. Zmiana klucza lub wyłączenie mostu w opcjach przeładowuje integrację i kończy dotychczasową sesję.
 
